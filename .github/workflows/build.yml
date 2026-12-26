@@ -286,3 +286,45 @@ jobs:
           name: TraceDemo-unsigned-ipa
           path: TraceDemo-unsigned.ipa
           if-no-files-found: error
+
+
+  release:
+    needs: [build, real-apk, ios-ipa]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish release with direct links
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          cp dist/TraceSimulator.apk out/TRACE-Simulator.apk
+          cp dist/TraceDemo-unsigned.ipa out/TRACE-iOS-unsigned.ipa
+          for f in dist/*.apk; do
+            if [ "$f" != "dist/TraceSimulator.apk" ]; then
+              cp "$f" out/TRACE-Android.apk
+            fi
+          done
+          ls -lh out
+          gh release delete latest --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create latest \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "TRACE — последняя сборка" \
+            --notes "Неподписанная iOS-сборка (подписать через Sideloadly/AltStore), APK Trace и APK-симулятор.
+
+          - TRACE-iOS-unsigned.ipa
+          - TRACE-Android.apk
+          - TRACE-Simulator.apk" \
+            out/TRACE-iOS-unsigned.ipa \
+            out/TRACE-Android.apk \
+            out/TRACE-Simulator.apk
