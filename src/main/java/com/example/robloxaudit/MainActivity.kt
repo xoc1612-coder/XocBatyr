@@ -73,14 +73,19 @@ class MainActivity : Activity() {
     private lateinit var heroTitle: TextView
     private lateinit var heroDesc: TextView
     private lateinit var startButton: Button
+    private lateinit var pauseButton: Button
+    private lateinit var stopButton: Button
+    private lateinit var scanControls: LinearLayout
     private lateinit var copyButton: Button
     private lateinit var progressBar: ProgressBar
     private lateinit var statusText: TextView
+    private lateinit var pathText: TextView
     private lateinit var reportText: TextView
 
     private lateinit var timeValue: TextView
     private lateinit var speedValue: TextView
     private lateinit var remainingValue: TextView
+    private lateinit var matchesValue: TextView
     private lateinit var lastCheckTitle: TextView
     private lateinit var lastCheckSubtitle: TextView
     private lateinit var dateText: TextView
@@ -102,6 +107,12 @@ class MainActivity : Activity() {
 
     @Volatile
     private var scanCancelled = false
+
+    @Volatile
+    private var scanPaused = false
+
+    @Volatile
+    private var currentScanPath = ""
 
     private var scanThread: Thread? = null
     private var lastReport = ""
@@ -250,7 +261,7 @@ class MainActivity : Activity() {
 
             addView(
                 TextView(this@MainActivity).apply {
-                    text = "2.3"
+                    text = "3.2.1"
                     textSize = 10f
                     typeface = Typeface.DEFAULT_BOLD
                     setTextColor(ACCENT)
@@ -467,12 +478,62 @@ class MainActivity : Activity() {
             minimumHeight = dp(48)
             stateListAnimator = null
         }
+
+        pauseButton = Button(this).apply {
+            text = "Ⅱ Пауза"
+            isAllCaps = false
+            textSize = 13f
+            setTextColor(TEXT)
+            typeface = Typeface.DEFAULT_BOLD
+            background = rippleBg(roundedBg(CARD_BG_ALT, 12, 1, BORDER))
+            setPadding(dp(10), dp(1), dp(10), dp(1))
+            minimumHeight = dp(48)
+            stateListAnimator = null
+            setOnClickListener { togglePause() }
+        }
+
+        stopButton = Button(this).apply {
+            text = "■ Остановить"
+            isAllCaps = false
+            textSize = 13f
+            setTextColor(ACCENT_DARK)
+            typeface = Typeface.DEFAULT_BOLD
+            background = rippleBg(
+                roundedBg(ACCENT, 12),
+                Color.parseColor("#330B1511")
+            )
+            setPadding(dp(10), dp(1), dp(10), dp(1))
+            minimumHeight = dp(48)
+            stateListAnimator = null
+            setOnClickListener { stopScan() }
+        }
+
+        scanControls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(48)).apply {
+                topMargin = dp(14)
+            }
+            addView(
+                pauseButton,
+                LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                    rightMargin = dp(8)
+                }
+            )
+            addView(
+                stopButton,
+                LinearLayout.LayoutParams(0, dp(48), 1f)
+            )
+        }
+
         hero.addView(
             startButton,
             LinearLayout.LayoutParams(MATCH_PARENT, dp(48)).apply {
                 topMargin = dp(14)
             }
         )
+        hero.addView(scanControls)
         return hero
     }
 
@@ -482,14 +543,20 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val timeCol = statColumn("Время", "—")
+        val filesCol = statColumn("Проверено", "0")
+        val matchesCol = statColumn("Совпадения", "0")
         val speedCol = statColumn("Скорость", "—")
-        val remainingCol = statColumn("Осталось", "—")
-        timeValue = timeCol.second
+        val timeCol = statColumn("Время", "—")
+        remainingValue = filesCol.second
+        matchesValue = matchesCol.second
         speedValue = speedCol.second
-        remainingValue = remainingCol.second
+        timeValue = timeCol.second
         statsRow.addView(
-            timeCol.first,
+            filesCol.first,
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+        )
+        statsRow.addView(
+            matchesCol.first,
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
         )
         statsRow.addView(
@@ -497,10 +564,19 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
         )
         statsRow.addView(
-            remainingCol.first,
+            timeCol.first,
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
         )
         stats.addView(statsRow)
+
+        statusText = TextView(this).apply {
+            text = "Ожидание запуска"
+            textSize = 11f
+            setTextColor(MUTED)
+            letterSpacing = 0.03f
+            setPadding(0, dp(8), 0, 0)
+        }
+        stats.addView(statusText)
 
         progressBar = ProgressBar(
             this,
@@ -512,19 +588,21 @@ class MainActivity : Activity() {
             progressTintList = ColorStateList.valueOf(ACCENT)
             visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(4)).apply {
-                topMargin = dp(10)
-                bottomMargin = dp(8)
+                topMargin = dp(9)
+                bottomMargin = dp(7)
             }
         }
         stats.addView(progressBar)
 
-        statusText = TextView(this).apply {
-            text = "Ожидание запуска"
-            textSize = 11f
+        pathText = TextView(this).apply {
+            text = "Текущий путь появится во время проверки."
+            textSize = 9.5f
+            typeface = Typeface.MONOSPACE
             setTextColor(MUTED)
-            letterSpacing = 0.03f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        stats.addView(statusText)
+        stats.addView(pathText)
         return stats
     }
 
@@ -559,6 +637,17 @@ class MainActivity : Activity() {
                 "▯",
                 "Своя папка",
                 "Выбранный каталог и его подпапки",
+                selected = false
+            ),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            }
+        )
+        list.addView(
+            buildScopeRow(
+                "◈",
+                "Один файл",
+                "Выбери файл и проверь только его",
                 selected = false
             ),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
@@ -855,7 +944,7 @@ class MainActivity : Activity() {
         page.addView(
             screenHeader(
                 "О сканере",
-                "Trace 2.3 · Android"
+                "Trace 3.2.1 · Android"
             )
         )
         page.addView(newSpacer(12))
@@ -874,7 +963,17 @@ class MainActivity : Activity() {
             buildInfoCard(
                 "✓",
                 "Что работает",
-                "Глубокий детект, оценки достоверности 0–100, эвристики Xeno, Solara, Wave, Swift, Delta, Matcha, Summit X, Fluxus, JJSploit, KRNL и Synapse, слабые совпадения, фильтры ложных срабатываний и защита от самодетекта."
+                "Глубокий детект, оценки 0–100, эвристики Xeno, Solara, Wave, Swift, Delta, Matcha, Summit X, Fluxus, JJSploit, KRNL и Synapse, пауза/остановка, текущий путь, 4 области проверки, слабые совпадения, фильтры и защита от самодетекта."
+            ),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = dp(12)
+            }
+        )
+        page.addView(
+            buildInfoCard(
+                "⚠",
+                "Ограничения Android",
+                "История браузеров и реестр Windows напрямую недоступны без root. Обходные пути: общая память, корзины .Trash/$RECYCLE.BIN, Windows-файлы на SD/USB и установленные пакеты; для полного ShellBags нужен отдельный парсер."
             ),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                 bottomMargin = dp(12)
@@ -884,7 +983,7 @@ class MainActivity : Activity() {
             buildInfoCard(
                 "ⓘ",
                 "Версия",
-                "TRACE 2.3 · телефонный интерфейс с нижней навигацией, отдельными вкладками отчёта и информации."
+                "TRACE 3.2.1 · телефонный интерфейс с нижней навигацией, отдельными вкладками отчёта и информации."
             ),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
         )
@@ -1755,6 +1854,7 @@ class MainActivity : Activity() {
         startButton.isEnabled = true
         startButton.text = "▶ Начать проверку"
         startButton.alpha = 1f
+        setScanControls(false)
         copyButton.isEnabled = false
         copyButton.alpha = 0.45f
         progressBar.visibility = View.GONE
@@ -1771,7 +1871,9 @@ class MainActivity : Activity() {
 
         timeValue.text = "—"
         speedValue.text = "—"
-        remainingValue.text = "—"
+        remainingValue.text = "0"
+        matchesValue.text = "0"
+        pathText.text = "Текущий путь появится во время проверки."
 
         lastCheckTitle.text = "Проверок пока нет"
         lastCheckTitle.setTextColor(TEXT)
@@ -1787,7 +1889,9 @@ class MainActivity : Activity() {
         startButton.isEnabled = true
         startButton.text = "▶ Начать проверку"
         startButton.alpha = 1f
+        setScanControls(false)
         progressBar.visibility = View.GONE
+        pathText.text = "Доступ к файлам не выдан."
 
         heroBadge.text = "● НЕТ ДОСТУПА"
         heroBadge.setTextColor(WARN)
@@ -1802,8 +1906,10 @@ class MainActivity : Activity() {
 
     private fun applyResultUi(result: AuditResult) {
         scanRunning = false
+        scanPaused = false
         lastResult = result
         openReportButton.visibility = View.VISIBLE
+        setScanControls(false)
 
         val report = formatReport(result)
         lastReport = report
@@ -1849,7 +1955,7 @@ class MainActivity : Activity() {
         }
         heroDesc.setTextColor(MUTED)
         heroDesc.text = when {
-            hasMatches -> "Проверь отчёт ниже: файлы, папки и пакеты."
+            hasMatches -> "Открой вкладку «Отчёт»: оценки достоверности и признаки."
             hasErrors -> "Совпадений нет, но часть папок недоступна."
             hiddenCount > 0 -> "Слабых совпадений скрыто: $hiddenCount. Включи переключатель, чтобы увидеть."
             else -> "Совпадений не найдено. Отчёт ниже."
@@ -1870,7 +1976,9 @@ class MainActivity : Activity() {
         }
         timeValue.text = formatDuration(result.elapsedMs)
         speedValue.text = "$speed ф/с"
-        remainingValue.text = "0 с"
+        remainingValue.text = result.filesScanned.toString()
+        matchesValue.text = visibleCount.toString()
+        pathText.text = "Завершено: ${result.rootPath}"
 
         lastCheckTitle.text = when {
             hasMatches -> "Найдено: $visibleCount"
@@ -1928,17 +2036,81 @@ class MainActivity : Activity() {
         startScan()
     }
 
+    private fun setScanControls(scanning: Boolean) {
+        startButton.visibility = if (scanning) View.GONE else View.VISIBLE
+        scanControls.visibility = if (scanning) View.VISIBLE else View.GONE
+        pauseButton.text = "Ⅱ Пауза"
+    }
+
+    private fun togglePause() {
+        if (!scanRunning) return
+        scanPaused = !scanPaused
+        if (scanPaused) {
+            pauseButton.text = "▶ Продолжить"
+            statusText.text = "Пауза"
+            statusText.setTextColor(WARN)
+        } else {
+            pauseButton.text = "Ⅱ Пауза"
+            statusText.text = "Продолжение проверки…"
+            statusText.setTextColor(MUTED)
+        }
+    }
+
+    private fun stopScan() {
+        if (!scanRunning) return
+        scanCancelled = true
+        scanPaused = false
+        scanRunning = false
+        scanThread?.interrupt()
+
+        startButton.isEnabled = true
+        startButton.text = "▶ Начать проверку"
+        startButton.alpha = 1f
+        openReportButton.visibility = View.GONE
+        lastReport = ""
+        reportText.text = "Сканирование остановлено."
+        reportText.setTextColor(MUTED)
+        copyButton.isEnabled = false
+        copyButton.alpha = 0.45f
+        progressBar.visibility = View.GONE
+        setScanControls(false)
+
+        heroBadge.text = "● ОСТАНОВЛЕНО"
+        heroBadge.setTextColor(WARN)
+        heroTitle.text = "Проверка остановлена"
+        heroTitle.setTextColor(TEXT)
+        heroDesc.text = "Можно запустить проверку заново."
+        heroDesc.setTextColor(MUTED)
+
+        statusText.text = "Остановлено"
+        statusText.setTextColor(WARN)
+        pathText.text = "Сканирование остановлено пользователем."
+        lastCheckTitle.text = "Остановлено"
+        lastCheckTitle.setTextColor(WARN)
+        lastCheckSubtitle.text = "Проверка прервана пользователем."
+    }
+
+    private fun waitIfPaused() {
+        while (scanPaused && !scanCancelled) {
+            try {
+                Thread.sleep(80)
+            } catch (e: InterruptedException) {
+                break
+            }
+        }
+    }
+
     private fun startScan() {
         scanRunning = true
         scanCancelled = false
+        scanPaused = false
+        currentScanPath = ""
         lastReport = ""
         lastResult = null
         scanStartedAt = System.currentTimeMillis()
         lastProgressAt = scanStartedAt
 
-        startButton.isEnabled = false
-        startButton.text = "Проверка…"
-        startButton.alpha = 0.6f
+        setScanControls(true)
         copyButton.isEnabled = false
         copyButton.alpha = 0.45f
         progressBar.visibility = View.VISIBLE
@@ -1947,14 +2119,16 @@ class MainActivity : Activity() {
         heroBadge.setTextColor(ACCENT)
         heroTitle.text = "Идёт проверка"
         heroTitle.setTextColor(TEXT)
-        heroDesc.text = "Сканирую файлы и установленные приложения…"
+        heroDesc.text = "Сверяем содержимое файлов с сигнатурами и правилами Trace."
         heroDesc.setTextColor(MUTED)
 
         timeValue.text = "00:00"
         speedValue.text = "0 ф/с"
-        remainingValue.text = "—"
-        statusText.text = "Проверка пакетов и файлов…"
+        remainingValue.text = "0"
+        matchesValue.text = "0"
+        statusText.text = "Обход и проверка"
         statusText.setTextColor(MUTED)
+        pathText.text = "Проверка пакетов и файлов…"
 
         lastCheckTitle.text = "Идёт проверка"
         lastCheckTitle.setTextColor(TEXT)
@@ -1984,6 +2158,7 @@ class MainActivity : Activity() {
 
             handler.post {
                 if (isFinishing || isDestroyed) return@post
+                if (!scanRunning) return@post
                 applyResultUi(result)
                 selectTab(1)
             }
@@ -2010,13 +2185,19 @@ class MainActivity : Activity() {
             val found = fileMatches.size + packageMatches.size
             val elapsed = (now - scanStartedAt).coerceAtLeast(1L)
             val speed = files * 1000L / elapsed
+            val path = currentScanPath
 
             handler.post {
                 if (!scanCancelled && scanRunning) {
                     timeValue.text = formatDuration(elapsed)
                     speedValue.text = "$speed ф/с"
-                    statusText.text = "Проверено: $files файлов, $dirs папок; найдено: $found"
-                    statusText.setTextColor(MUTED)
+                    remainingValue.text = files.toString()
+                    matchesValue.text = found.toString()
+                    if (!scanPaused) {
+                        statusText.text = "Обход и проверка"
+                        statusText.setTextColor(MUTED)
+                    }
+                    pathText.text = path.ifEmpty { "Обход памяти устройства…" }
                 }
             }
         }
@@ -2030,6 +2211,7 @@ class MainActivity : Activity() {
             }
 
             for (pkg in packages) {
+                if (scanPaused) waitIfPaused()
                 if (scanCancelled) break
 
                 try {
@@ -2079,8 +2261,12 @@ class MainActivity : Activity() {
             )
 
             while (queue.isNotEmpty() && !scanCancelled) {
+                if (scanPaused) waitIfPaused()
+                if (scanCancelled) break
+
                 val dir = queue.removeFirst()
                 val dirPath = dir.absolutePath
+                currentScanPath = dirPath
 
                 if (isSkippedPath(dirPath, skippedPaths)) {
                     skippedDirs++
@@ -2103,10 +2289,12 @@ class MainActivity : Activity() {
                 }
 
                 for (child in children) {
+                    if (scanPaused) waitIfPaused()
                     if (scanCancelled) break
 
                     try {
                         val childPath = child.absolutePath
+                        currentScanPath = childPath
 
                         if (child.isDirectory) {
                             if (isSkippedPath(childPath, skippedPaths)) {
@@ -2567,7 +2755,7 @@ class MainActivity : Activity() {
 
         val sb = StringBuilder()
 
-        sb.appendLine("=== ROBLOX AUDIT ===")
+        sb.appendLine("=== TRACE 3.2.1 ===")
         sb.appendLine("Корень: ${result.rootPath}")
         sb.appendLine("Файлов проверено: ${result.filesScanned}")
         sb.appendLine("Папок проверено: ${result.dirsScanned}")
@@ -2668,7 +2856,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("О сканере")
             .setMessage(
-                "Trace 2.3 — локальная read-only проверка.\n\n" +
+                "Trace 3.2.1 — локальная read-only проверка.\n\n" +
                     "Анализирует PE-заголовки и импорты EXE/DLL, бинарные паттерны, скрипты Lua/Luau и JSON-конфигурации, проверяет установленные пакеты и ищет Roblox-клоны. Каждой находке даёт оценку от 0 до 100. Не изменяет файлы, не использует root и не выходит в сеть.\n\n" +
                     "Отчёт можно скопировать кнопкой в разделе «Отчёт»."
             )

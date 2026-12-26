@@ -191,6 +191,13 @@ struct ContentView: View {
     @State private var copied = false
     @State private var toast: String?
     @State private var scanTask: Task<Void, Never>?
+    @State private var isPaused = false
+    @State private var currentPath = "Ожидание запуска"
+    @State private var includeDeleted = false
+    @State private var useCache = false
+    @State private var browserHistory = false
+    @State private var windowsArtifacts = false
+    @State private var allExtensions = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -355,6 +362,8 @@ struct ContentView: View {
                 sectionTitle("Область проверки")
                 scopeList
 
+                extraTogglesRow
+
                 weakToggleRow
 
                 sectionTitle("Последняя проверка")
@@ -393,21 +402,55 @@ struct ContentView: View {
                     .frame(width: 88, height: 120)
             }
 
-            Button(action: startScan) {
+            if heroState == .scanning {
                 HStack(spacing: 8) {
-                    Image(systemName: heroState == .scanning ? "hourglass" : "play.fill")
-                        .font(.system(size: 12, weight: .bold))
-                    Text(heroState.buttonTitle)
-                        .font(.system(size: 15, weight: .bold))
+                    Button(action: togglePause) {
+                        HStack(spacing: 6) {
+                            Image(systemName: isPaused ? "play.fill" : "pause.fill")
+                                .font(.system(size: 12, weight: .bold))
+                            Text(isPaused ? "Продолжить" : "Пауза")
+                                .font(.system(size: 14, weight: .bold))
+                        }
+                        .foregroundColor(colorText)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(colorCardAlt)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .stroke(colorBorder, lineWidth: 1)
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(PressableButtonStyle())
+
+                    Button(action: stopScan) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "stop.fill")
+                                .font(.system(size: 11, weight: .bold))
+                            Text("Остановить")
+                                .font(.system(size: 14, weight: .bold))
+                        }
+                        .foregroundColor(colorAccentDark)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(colorAccent)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(PressableButtonStyle())
                 }
-                .foregroundColor(colorAccentDark)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .background(colorAccent)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+            } else {
+                Button(action: startScan) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 12, weight: .bold))
+                        Text(heroState.buttonTitle)
+                            .font(.system(size: 15, weight: .bold))
+                    }
+                    .foregroundColor(colorAccentDark)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(colorAccent)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(PressableButtonStyle())
             }
-            .buttonStyle(PressableButtonStyle())
-            .disabled(heroState == .scanning)
-            .opacity(heroState == .scanning ? 0.6 : 1)
         }
         .padding(16)
         .background(
@@ -426,10 +469,14 @@ struct ContentView: View {
 
     private var statsCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 0) {
-                statColumn("Время", formatDuration(elapsed))
+            HStack(spacing: 8) {
+                statColumn("Проверено", "\(filesScanned)")
+                statColumn(
+                    "Совпадения",
+                    "\(heroState == .found ? visibleFindings.count : 0)"
+                )
                 statColumn("Скорость", "\(speed) ф/с")
-                statColumn("Осталось", heroState == .scanning ? "—" : "0 с")
+                statColumn("Время", formatDuration(elapsed))
             }
 
             GeometryReader { geo in
@@ -453,6 +500,12 @@ struct ContentView: View {
             Text(statusLine)
                 .font(.system(size: 11))
                 .foregroundColor(colorMuted)
+
+            Text(currentPath)
+                .font(.system(size: 9.5, design: .monospaced))
+                .foregroundColor(colorMuted)
+                .lineLimit(1)
+                .truncationMode(.middle)
         }
         .padding(14)
         .background(colorCard)
@@ -466,13 +519,13 @@ struct ContentView: View {
     private func statColumn(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label)
-                .font(.system(size: 10))
+                .font(.system(size: 9.5))
                 .foregroundColor(colorMuted)
             Text(value)
-                .font(.system(size: 18, weight: .bold))
+                .font(.system(size: 16, weight: .bold))
                 .foregroundColor(colorText)
                 .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .minimumScaleFactor(0.65)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -497,7 +550,58 @@ struct ContentView: View {
                 subtitle: "Выбранный каталог и его подпапки",
                 selected: false
             )
+            scopeRow(
+                icon: "doc",
+                title: "Один файл",
+                subtitle: "Выбери файл и проверь только его",
+                selected: false
+            )
         }
+    }
+
+    private var extraTogglesRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                toggleChip("Удалённые файлы", isOn: $includeDeleted)
+                toggleChip("Использовать кеш", isOn: $useCache)
+                toggleChip("История браузеров", isOn: $browserHistory)
+                toggleChip("Windows", isOn: $windowsArtifacts)
+                toggleChip("Все расширения", isOn: $allExtensions)
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    private func toggleChip(_ title: String, isOn: Binding<Bool>) -> some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.15)) {
+                isOn.wrappedValue.toggle()
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(isOn.wrappedValue ? colorAccent : colorMuted)
+                    .frame(width: 8, height: 8)
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(isOn.wrappedValue ? colorText : colorMuted)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 10)
+            .frame(minHeight: 40)
+            .background(colorCard)
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(
+                        isOn.wrappedValue ? Color(hex: 0x7FC77A) : colorBorder,
+                        lineWidth: 1
+                    )
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(PressableButtonStyle())
+        .accessibilityLabel(title)
+        .accessibilityValue(isOn.wrappedValue ? "Включено" : "Выключено")
     }
 
     private func scopeRow(
@@ -819,7 +923,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 14) {
                 screenHeader(
                     title: "О сканере",
-                    subtitle: "Trace 2.3 · iOS-демо.",
+                    subtitle: "Trace 3.2.1 · iOS-демо.",
                     date: nil
                 )
 
@@ -838,13 +942,13 @@ struct ContentView: View {
                 infoCard(
                     icon: "checklist",
                     title: "Что уже работает",
-                    text: "Запуск проверки, прогресс, этапы, отчёт, переключатель слабых совпадений, карточки находок и копирование отчёта в буфер обмена."
+                    text: "Запуск, пауза и остановка проверки, прогресс, этапы, текущий путь, 4 области проверки, дополнительные переключатели, отчёт, слабые совпадения, карточки находок и копирование отчёта."
                 )
 
                 infoCard(
                     icon: "info.circle",
                     title: "Версия",
-                    text: "TRACE 2.3 · демо-режим · один экран сканера, отдельные вкладки отчёта и информации."
+                    text: "TRACE 3.2.1 · демо-режим · один экран сканера, отдельные вкладки отчёта и информации."
                 )
             }
             .padding(.horizontal, 16)
@@ -955,12 +1059,104 @@ struct ContentView: View {
         return formatter.string(from: Date()).uppercased()
     }
 
+    private var allFindings: [Finding] {
+        var result = sampleFindings
+
+        if includeDeleted {
+            result.append(
+                Finding(
+                    path: "Trash/Deleted/delta_old.lua",
+                    label: nil,
+                    score: 58,
+                    category: "Удалённые",
+                    weak: false,
+                    isPackage: false,
+                    reasons: [
+                        "Корзина: .Trash",
+                        "Имя: delta",
+                        "Имя: .lua"
+                    ]
+                )
+            )
+        }
+
+        if useCache {
+            result.append(
+                Finding(
+                    path: "Cache/workspace_entry.json",
+                    label: nil,
+                    score: 54,
+                    category: "Кэш",
+                    weak: false,
+                    isPackage: false,
+                    reasons: [
+                        "Кэш: workspace",
+                        "JSON: autoexec"
+                    ]
+                )
+            )
+        }
+
+        if browserHistory {
+            result.append(
+                Finding(
+                    path: "Chrome/History · roblox delta executor",
+                    label: nil,
+                    score: 52,
+                    category: "Браузеры",
+                    weak: false,
+                    isPackage: false,
+                    reasons: [
+                        "История браузера: delta",
+                        "Демо-запись"
+                    ]
+                )
+            )
+        }
+
+        if windowsArtifacts {
+            result.append(
+                Finding(
+                    path: "Windows/UsrClass.dat",
+                    label: nil,
+                    score: 56,
+                    category: "Windows",
+                    weak: false,
+                    isPackage: false,
+                    reasons: [
+                        "Windows-артефакт",
+                        "Путь: ShellBags"
+                    ]
+                )
+            )
+        }
+
+        if allExtensions {
+            result.append(
+                Finding(
+                    path: "Download/tools/config.dat",
+                    label: nil,
+                    score: 50,
+                    category: "Все расширения",
+                    weak: false,
+                    isPackage: false,
+                    reasons: [
+                        "Содержимое: executor",
+                        "Расширение: .dat"
+                    ]
+                )
+            )
+        }
+
+        return result
+    }
+
     private var visibleFindings: [Finding] {
-        sampleFindings.filter { showWeak || !$0.weak }
+        allFindings.filter { showWeak || !$0.weak }
     }
 
     private var hiddenWeakCount: Int {
-        showWeak ? 0 : sampleFindings.filter { $0.weak }.count
+        showWeak ? 0 : allFindings.filter { $0.weak }.count
     }
 
     private var statusLine: String {
@@ -968,6 +1164,7 @@ struct ContentView: View {
         case .ready:
             return "Ожидание запуска"
         case .scanning:
+            if isPaused { return "Пауза" }
             return "\(stageFor(progress)) · \(Int(progress))% · \(filesScanned) файлов"
         case .clean:
             return "Завершено: чисто"
@@ -1039,17 +1236,52 @@ struct ContentView: View {
         return String(format: "%02d:%02d", minutes, seconds)
     }
 
+    private func togglePause() {
+        guard heroState == .scanning else { return }
+        isPaused.toggle()
+    }
+
+    private func stopScan() {
+        guard heroState == .scanning else { return }
+        scanTask?.cancel()
+        scanTask = nil
+        isPaused = false
+        heroState = .ready
+        progress = 0
+        filesScanned = 0
+        elapsed = 0
+        speed = 0
+        currentPath = "Ожидание запуска"
+        showToast("Проверка остановлена")
+    }
+
     private func startScan() {
         scanTask?.cancel()
         heroState = .scanning
+        isPaused = false
         progress = 0
         filesScanned = 0
         elapsed = 0
         speed = 0
         copied = false
+        currentPath = "Проверка пакетов и файлов…"
+
+        let demoPaths = [
+            "/storage/emulated/0/Download/Delta/DeltaExecutor.exe",
+            "/storage/emulated/0/Download/workspace/autoexec.lua",
+            "/storage/emulated/0/Download/tools/workspace",
+            "/storage/emulated/0/Android/data/com.roblox.client/files/",
+            "/storage/emulated/0/Download/random.apk",
+            "/storage/emulated/0/Documents/config.json"
+        ]
 
         scanTask = Task { @MainActor in
             for step in 1...20 {
+                while isPaused {
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                    if Task.isCancelled { return }
+                }
+
                 try? await Task.sleep(nanoseconds: 70_000_000)
                 if Task.isCancelled { return }
 
@@ -1057,9 +1289,11 @@ struct ContentView: View {
                 elapsed = Double(step) * 0.07
                 filesScanned = step * 37
                 speed = Int(Double(filesScanned) / max(elapsed, 0.01))
+                currentPath = demoPaths[(step - 1) % demoPaths.count]
             }
 
             heroState = .found
+            currentPath = "Завершено: /storage/emulated/0 (демо)"
 
             try? await Task.sleep(nanoseconds: 280_000_000)
             if Task.isCancelled { return }
@@ -1072,7 +1306,7 @@ struct ContentView: View {
 
     private func buildReport() -> String {
         var lines: [String] = []
-        lines.append("=== TRACE 2.3 — iOS DEMO ===")
+        lines.append("=== TRACE 3.2.1 — iOS DEMO ===")
         lines.append("Статус: НАЙДЕНЫ СОВПАДЕНИЯ (\(visibleFindings.count))")
         lines.append("Файлов проверено: 742")
         lines.append("Папок проверено: 31")
