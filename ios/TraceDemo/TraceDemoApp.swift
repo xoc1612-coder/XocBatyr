@@ -205,7 +205,7 @@ struct ContentView: View {
     @State private var browserHistory = false
     @State private var windowsArtifacts = false
     @State private var allExtensions = false
-    @State private var scanSource: ScanSource = .demo
+    @State private var scanSource: ScanSource = .files
     @State private var showFolderImporter = false
     @State private var showFileImporter = false
     @State private var selectedURLs: [URL] = []
@@ -1275,7 +1275,10 @@ struct ContentView: View {
     }
 
     private var currentFindings: [Finding] {
-        realFindings ?? allFindings
+        if scanSource == .files {
+            return realFindings ?? []
+        }
+        return allFindings
     }
 
     private var visibleFindings: [Finding] {
