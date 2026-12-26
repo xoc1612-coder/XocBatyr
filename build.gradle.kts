@@ -12,6 +12,11 @@ buildscript {
 apply(plugin = "com.android.application")
 apply(plugin = "org.jetbrains.kotlin.android")
 
+repositories {
+    google()
+    mavenCentral()
+}
+
 configure<com.android.build.api.dsl.ApplicationExtension> {
     namespace = "com.example.robloxaudit"
     compileSdk = 35
