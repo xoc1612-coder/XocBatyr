@@ -1864,7 +1864,7 @@ private enum IOSScanner {
                 }
             } else if values?.isRegularFile == true {
                 files += 1
-                if let finding = analyzeFile(url: url, options: options) {
+                if let finding = analyzeFile(url: root, options: options) {
                     findings.append(finding)
                 }
                 report(root.path, force: true)
@@ -1906,7 +1906,7 @@ private enum IOSScanner {
         let evidence = nameEvidence(name, isDirectory: true)
         var score = evidence.score
         var reasons = evidence.reasons
-        var family = evidence.family
+        let family = evidence.family
 
         if options.includeDeleted && isDeletedPath(lowerPath) {
             score += 15
