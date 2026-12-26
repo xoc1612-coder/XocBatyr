@@ -1,0 +1,1155 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#09110E">
+<title>TRACE 2.3 — Roblox Scanner</title>
+<style>
+  :root {
+    --bg: #0B1411;
+    --sidebar: #09110E;
+    --content: #0E1814;
+    --card: #13211B;
+    --card-deep: #0B1410;
+    --card-alt: #182C22;
+    --border: #243A30;
+    --text: #E7F2EC;
+    --muted: #8AA196;
+    --accent: #B7E3A6;
+    --accent-dark: #0B1511;
+    --ok: #8FD48A;
+    --warn: #E0A35A;
+    --danger: #E06B6B;
+    --radius: 10px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button, input { font: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; }
+
+  .app { min-height: 100vh; background: var(--bg); }
+
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 50;
+    width: 216px;
+    display: flex;
+    flex-direction: column;
+    padding: 14px 12px 12px;
+    background: var(--sidebar);
+    border-right: 1px solid #17271F;
+    transform: translateX(-100%);
+    transition: transform .22s ease;
+    overflow: hidden;
+  }
+  .sidebar.open { transform: translateX(0); }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 2px 2px 0;
+  }
+  .logo {
+    width: 38px;
+    height: 38px;
+    border-radius: 8px;
+    background: var(--accent);
+    color: var(--accent-dark);
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 18px;
+    letter-spacing: -2px;
+    flex: 0 0 auto;
+  }
+  .brand-name {
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: 1.2px;
+    line-height: 1;
+  }
+  .brand-sub {
+    margin-top: 4px;
+    font-size: 7px;
+    font-weight: 700;
+    letter-spacing: 2.1px;
+    color: var(--muted);
+    line-height: 1;
+  }
+
+  .side-nav {
+    flex: 1;
+    min-height: 0;
+    margin-top: 20px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .nav-item {
+    width: 100%;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 10px;
+    margin-bottom: 2px;
+    border-radius: 8px;
+    font-size: 12px;
+    text-align: left;
+  }
+  .nav-item.active {
+    color: var(--accent);
+    background: var(--card-alt);
+    border-color: #7FC77A;
+    font-weight: 700;
+  }
+  .nav-item:hover { color: var(--text); }
+  .nav-icon { width: 16px; opacity: .85; text-align: center; }
+
+  .side-foot {
+    margin-top: 10px;
+    padding: 10px 8px 0;
+    color: var(--muted);
+    font-size: 9px;
+    letter-spacing: .3px;
+  }
+
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgba(0, 0, 0, .58);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s ease;
+  }
+  .scrim.open { opacity: 1; pointer-events: auto; }
+
+  .main {
+    min-height: 100vh;
+    background: var(--content);
+    margin-left: 0;
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+    background: var(--sidebar);
+    border-bottom: 1px solid #17271F;
+  }
+  .topbar .brand { flex: 1; min-width: 0; }
+  .topbar .logo { width: 30px; height: 30px; font-size: 15px; border-radius: 8px; }
+  .topbar .brand-name { font-size: 14px; }
+  .topbar .brand-sub { font-size: 6px; letter-spacing: 1.8px; }
+  .menu-btn {
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    font-size: 23px;
+    line-height: 1;
+  }
+
+  .page {
+    width: 100%;
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 14px 16px 28px;
+  }
+
+  .page-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .page-head h1 {
+    margin: 0;
+    font-size: 26px;
+    line-height: 1.1;
+    letter-spacing: -.3px;
+  }
+  .page-sub {
+    margin-top: 5px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  .date {
+    flex: 0 0 auto;
+    padding-top: 3px;
+    color: var(--muted);
+    font-size: 10px;
+    letter-spacing: .4px;
+    white-space: nowrap;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+
+  .hero {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 176px;
+    margin-bottom: 12px;
+    padding: 16px 14px 16px 18px;
+    border-radius: 14px;
+    background: linear-gradient(110deg, #13211B 0%, #14261E 100%);
+    overflow: hidden;
+  }
+  .hero-copy { flex: 1; min-width: 0; position: relative; z-index: 1; }
+  .hero-badge {
+    color: var(--accent);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .7px;
+  }
+  .hero h2 {
+    margin: 6px 0 7px;
+    font-size: 24px;
+    line-height: 1.1;
+    letter-spacing: -.3px;
+  }
+  .hero-desc {
+    max-width: 390px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .btn-primary {
+    margin-top: 14px;
+    min-height: 40px;
+    padding: 0 15px;
+    border: 0;
+    border-radius: 9px;
+    background: var(--accent);
+    color: var(--accent-dark);
+    font-weight: 800;
+    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    transition: transform .15s ease, filter .15s ease, opacity .15s ease;
+  }
+  .btn-primary:hover { filter: brightness(1.05); }
+  .btn-primary:active { transform: translateY(1px); }
+  .btn-primary:disabled { opacity: .55; }
+  .hero-topo {
+    width: 128px;
+    height: 146px;
+    flex: 0 0 128px;
+    opacity: .98;
+  }
+
+  .stats { padding: 14px; margin-bottom: 14px; }
+  .stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .stat-label { color: var(--muted); font-size: 10px; }
+  .stat-value { margin-top: 4px; font-weight: 800; font-size: 16px; }
+  .progress-track {
+    height: 4px;
+    margin: 12px 0 9px;
+    border-radius: 999px;
+    background: #20362B;
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity .2s ease;
+  }
+  .progress-track.active { opacity: 1; }
+  .progress-fill {
+    width: 0%;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #6FA77B, var(--accent), #E4FFD6, var(--accent));
+    background-size: 220% 100%;
+    box-shadow: 0 0 12px rgba(183, 227, 166, .55);
+    animation: flow 1.3s linear infinite;
+    transition: width .16s linear;
+  }
+  @keyframes flow {
+    from { background-position: 0% 0; }
+    to { background-position: 200% 0; }
+  }
+  .status-line { color: var(--muted); font-size: 11px; letter-spacing: .25px; min-height: 15px; }
+
+  .section-title {
+    margin: 4px 0 8px;
+    font-size: 17px;
+    line-height: 1.2;
+    letter-spacing: -.1px;
+  }
+
+  .scope-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .scope-card {
+    min-height: 94px;
+    padding: 10px;
+    border-radius: var(--radius);
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--text);
+    text-align: left;
+    opacity: .72;
+    transition: transform .15s ease, border-color .15s ease, opacity .15s ease;
+  }
+  .scope-card:hover { transform: translateY(-1px); }
+  .scope-card.active {
+    opacity: 1;
+    background: #1B3025;
+    border-color: #7FC77A;
+  }
+  .scope-top { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; }
+  .scope-card.active .scope-top { color: var(--accent); }
+  .scope-title { margin-top: 10px; font-size: 12px; font-weight: 800; line-height: 1.2; }
+  .scope-sub { margin-top: 4px; color: var(--muted); font-size: 9.5px; line-height: 1.3; }
+
+  .weak-row {
+    display: flex;
+    align-items: center;
+    margin: 2px 0 14px;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #0F1A15;
+  }
+  .switch {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    color: var(--muted);
+    font-size: 11px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .switch input { position: absolute; opacity: 0; pointer-events: none; }
+  .slider {
+    position: relative;
+    width: 34px;
+    height: 19px;
+    flex: 0 0 auto;
+    border-radius: 999px;
+    background: #17271F;
+    border: 1px solid var(--border);
+    transition: background .2s ease, border-color .2s ease;
+  }
+  .slider::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: transform .2s ease, background .2s ease;
+  }
+  .switch input:checked + .slider {
+    background: #2A4537;
+    border-color: #7FC77A;
+  }
+  .switch input:checked + .slider::after {
+    transform: translateX(15px);
+    background: var(--accent);
+  }
+  .switch input:checked ~ span:last-child { color: var(--accent); }
+
+  .last-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+    padding: 12px 14px;
+  }
+  .last-icon {
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    font-size: 19px;
+    flex: 0 0 auto;
+  }
+  .last-title { font-size: 13px; font-weight: 800; }
+  .last-sub { margin-top: 2px; color: var(--muted); font-size: 11px; line-height: 1.35; }
+
+  .report-card { padding: 14px; margin-bottom: 14px; }
+  .report-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .report-head h2 { margin: 0; flex: 1; font-size: 17px; }
+  .btn-outline {
+    min-height: 34px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 700;
+    transition: background .15s ease, opacity .15s ease;
+  }
+  .btn-outline:hover { background: #17271F; }
+  .btn-outline:disabled { opacity: .4; }
+  .report-box {
+    height: 190px;
+    margin: 0;
+    padding: 10px;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--card-deep);
+    color: var(--muted);
+    font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    white-space: pre-wrap;
+    word-break: break-word;
+    scrollbar-width: thin;
+  }
+  .report-box.ok { color: var(--ok); }
+  .report-box.warn { color: var(--warn); }
+  .report-box.danger { color: var(--danger); }
+
+  .hero-badge.ok { color: var(--ok); }
+  .hero-badge.warn { color: var(--warn); }
+  .hero-badge.danger { color: var(--danger); }
+  .status-line.ok { color: var(--ok); }
+  .status-line.warn { color: var(--warn); }
+  .status-line.danger { color: var(--danger); }
+  .last-title.ok { color: var(--ok); }
+  .last-title.warn { color: var(--warn); }
+  .last-title.danger { color: var(--danger); }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    z-index: 80;
+    transform: translate(-50%, 20px);
+    max-width: min(360px, calc(100vw - 32px));
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    background: #17271F;
+    color: var(--text);
+    font-size: 12px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s ease, transform .2s ease;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  .modal {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgba(0, 0, 0, .6);
+  }
+  .modal.hidden { display: none; }
+  .modal-card {
+    width: min(520px, 100%);
+    padding: 20px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--card);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .4);
+  }
+  .modal-card h2 { margin: 0 0 12px; font-size: 20px; }
+  .modal-card p { margin: 0 0 10px; color: var(--muted); font-size: 13px; line-height: 1.55; }
+  .modal-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
+
+  @media (min-width: 900px) {
+    .sidebar { transform: none; }
+    .main { margin-left: 216px; }
+    .topbar { display: none; }
+    .scrim { display: none; }
+    .page { padding: 22px 28px 34px; }
+    .hero { min-height: 196px; padding: 20px 26px; }
+    .hero-topo { width: 190px; height: 170px; flex-basis: 190px; }
+    .hero h2 { font-size: 28px; }
+  }
+
+  @media (max-width: 420px) {
+    .hero-topo { width: 80px; height: 132px; flex-basis: 80px; }
+    .hero h2 { font-size: 22px; }
+    .hero { min-height: 170px; padding-left: 15px; }
+    .scope-sub { font-size: 9px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: .001ms !important;
+      transition-duration: .001ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar" aria-label="Навигация">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">//</div>
+      <div>
+        <div class="brand-name">TRACE</div>
+        <div class="brand-sub">ROBLOX SCANNER</div>
+      </div>
+    </div>
+
+    <nav class="side-nav">
+      <button class="nav-item active" data-nav="scan"><span class="nav-icon">▣</span>Сканер</button>
+      <button class="nav-item" data-nav="results"><span class="nav-icon">▤</span>Результаты</button>
+      <button class="nav-item" data-nav="search"><span class="nav-icon">⌕</span>Поиск файлов</button>
+      <button class="nav-item" data-nav="sha"><span class="nav-icon">▥</span>База SHA-256</button>
+      <button class="nav-item" data-nav="everything"><span class="nav-icon">▸</span>Everything</button>
+      <button class="nav-item" data-nav="history"><span class="nav-icon">◷</span>История</button>
+      <button class="nav-item" data-nav="about"><span class="nav-icon">ⓘ</span>О сканере</button>
+      <button class="nav-item" data-nav="pult"><span class="nav-icon">◉</span>Пульт</button>
+      <button class="nav-item" data-nav="diag"><span class="nav-icon">⚙</span>Диагностика</button>
+    </nav>
+
+    <div class="side-foot">●&nbsp; Демо-режим · один HTML-файл</div>
+  </aside>
+
+  <div class="scrim" id="scrim"></div>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">//</div>
+        <div>
+          <div class="brand-name">TRACE</div>
+          <div class="brand-sub">ROBLOX SCANNER</div>
+        </div>
+      </div>
+      <button class="menu-btn" id="menuBtn" aria-label="Открыть меню">☰</button>
+    </header>
+
+    <div class="page">
+      <div class="page-head">
+        <div>
+          <h1>Сканирование</h1>
+          <div class="page-sub">Демо-проверка следов читов Roblox на устройстве.</div>
+        </div>
+        <div class="date" id="dateLabel"></div>
+      </div>
+
+      <section class="hero card" aria-labelledby="heroTitle">
+        <div class="hero-copy">
+          <div class="hero-badge" id="heroBadge">● ОЖИДАНИЕ</div>
+          <h2 id="heroTitle">Готов к проверке</h2>
+          <div class="hero-desc" id="heroDesc">Демо глубокого анализа: PE, Lua/Luau, JSON, эвристики семейств и оценка достоверности.</div>
+          <button class="btn-primary" id="startBtn">▶ Начать проверку</button>
+        </div>
+        <canvas class="hero-topo" id="topo" aria-hidden="true"></canvas>
+      </section>
+
+      <section class="stats card" aria-label="Статистика проверки">
+        <div class="stat-grid">
+          <div>
+            <div class="stat-label">Время</div>
+            <div class="stat-value" id="timeValue">—</div>
+          </div>
+          <div>
+            <div class="stat-label">Скорость</div>
+            <div class="stat-value" id="speedValue">—</div>
+          </div>
+          <div>
+            <div class="stat-label">Осталось</div>
+            <div class="stat-value" id="remainValue">—</div>
+          </div>
+        </div>
+        <div class="progress-track" id="progressTrack" aria-hidden="true">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <div class="status-line" id="statusLine">Ожидание запуска</div>
+      </section>
+
+      <h2 class="section-title">Область проверки</h2>
+      <div class="scope-grid">
+        <button class="scope-card active" type="button">
+          <div class="scope-top"><span>⚡</span><span>✓</span></div>
+          <div class="scope-title">Быстрая</div>
+          <div class="scope-sub">Загрузки, рабочий стол, Temp и Roblox</div>
+        </button>
+        <button class="scope-card" type="button" data-scope="Весь компьютер">
+          <div class="scope-top"><span>▣</span><span>○</span></div>
+          <div class="scope-title">Весь компьютер</div>
+          <div class="scope-sub">Все локальные фиксированные диски</div>
+        </button>
+        <button class="scope-card" type="button" data-scope="Своя папка">
+          <div class="scope-top"><span>▯</span><span>○</span></div>
+          <div class="scope-title">Своя папка</div>
+          <div class="scope-sub">Выбранный каталог и его подпапки</div>
+        </button>
+      </div>
+
+      <div class="weak-row">
+        <label class="switch">
+          <input type="checkbox" id="weakToggle">
+          <span class="slider" aria-hidden="true"></span>
+          <span>Показать слабые совпадения</span>
+        </label>
+      </div>
+
+      <h2 class="section-title">Последняя проверка</h2>
+      <div class="last-card card">
+        <div class="last-icon" aria-hidden="true">◷</div>
+        <div>
+          <div class="last-title" id="lastTitle">Проверок пока нет</div>
+          <div class="last-sub" id="lastSub">Здесь появится результат текущего сеанса.</div>
+        </div>
+      </div>
+
+      <section class="report-card card" id="reportCard" aria-labelledby="reportTitle">
+        <div class="report-head">
+          <h2 id="reportTitle">Отчёт</h2>
+          <button class="btn-outline" id="copyBtn" disabled>Скопировать отчёт</button>
+        </div>
+        <pre class="report-box" id="report">Отчёт появится здесь.</pre>
+      </section>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<div class="modal hidden" id="aboutModal" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+  <div class="modal-card">
+    <h2 id="aboutTitle">О сканере</h2>
+    <p>Это однофайловое HTML-демо интерфейса TRACE 2.3. Оно показывает глубокий детект, оценку достоверности, слабые совпадения и отчёт.</p>
+    <p>Реальный обход всей памяти Android, доступ к установленным пакетам и PE-импортам требует нативного Kotlin-моста: WebView сам по себе не имеет доступа к файловой системе и PackageManager.</p>
+    <div class="modal-actions">
+      <button class="btn-primary" id="aboutClose" type="button">Понятно</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+
+  const state = {
+    scanState: "ready",
+    progress: 0,
+    files: 0,
+    elapsed: 0,
+    speed: 0,
+    weak: false,
+    report: "",
+    timer: null,
+    startedAt: 0
+  };
+
+  const findings = [
+    {
+      kind: "file",
+      path: "Download/Delta/DeltaExecutor.exe",
+      score: 92,
+      category: "Delta",
+      weak: false,
+      reasons: [
+        "Имя: Delta",
+        "PE32+, секций: 6, импортов: 84",
+        "API-импорты: WriteProcessMemory, CreateRemoteThread, VirtualAllocEx",
+        "Бинарный паттерн: Delta",
+        "Содержимое: executor"
+      ]
+    },
+    {
+      kind: "file",
+      path: "Download/workspace/autoexec.lua",
+      score: 84,
+      category: "Lua",
+      weak: false,
+      reasons: [
+        "Имя: workspace",
+        "Имя: autoexec",
+        "Имя: .lua",
+        "Lua: getgenv",
+        "Lua: hookfunction",
+        "Lua: loadstring"
+      ]
+    },
+    {
+      kind: "package",
+      path: "com.roblox.client.mod",
+      label: "Roblox Mod",
+      score: 86,
+      category: "Roblox-клон",
+      weak: false,
+      reasons: [
+        "Пакет/название: mod",
+        "Roblox-клон: пакет не com.roblox.client"
+      ]
+    },
+    {
+      kind: "file",
+      path: "Download/tools/workspace",
+      score: 30,
+      category: "Папка",
+      weak: true,
+      reasons: ["Имя: workspace"]
+    },
+    {
+      kind: "file",
+      path: "Download/wave-notes.txt",
+      score: 28,
+      category: "Файл",
+      weak: true,
+      reasons: ["Имя: wave"]
+    },
+    {
+      kind: "file",
+      path: "Download/random.apk",
+      score: 22,
+      category: "Файл",
+      weak: true,
+      reasons: ["Имя: .apk"]
+    }
+  ];
+
+  const heroStates = {
+    ready: {
+      badge: "● ОЖИДАНИЕ",
+      title: "Готов к проверке",
+      desc: "Демо глубокого анализа: PE, Lua/Luau, JSON, эвристики семейств и оценка достоверности.",
+      color: "",
+      button: "▶ Начать проверку"
+    },
+    scanning: {
+      badge: "● ПРОВЕРКА",
+      title: "Идёт проверка",
+      desc: "Сканирую демо-набор файлов и приложений…",
+      color: "warn",
+      button: "Проверка…"
+    },
+    found: {
+      badge: "● НАЙДЕНО",
+      title: "Найдены совпадения",
+      desc: "Проверь отчёт ниже: сильные находки, оценки достоверности и признаки.",
+      color: "danger",
+      button: "▶ Начать проверку"
+    }
+  };
+
+  const el = {
+    heroBadge: $("heroBadge"),
+    heroTitle: $("heroTitle"),
+    heroDesc: $("heroDesc"),
+    startBtn: $("startBtn"),
+    timeValue: $("timeValue"),
+    speedValue: $("speedValue"),
+    remainValue: $("remainValue"),
+    progressTrack: $("progressTrack"),
+    progressFill: $("progressFill"),
+    statusLine: $("statusLine"),
+    weakToggle: $("weakToggle"),
+    lastTitle: $("lastTitle"),
+    lastSub: $("lastSub"),
+    report: $("report"),
+    copyBtn: $("copyBtn"),
+    sidebar: $("sidebar"),
+    scrim: $("scrim"),
+    menuBtn: $("menuBtn"),
+    toast: $("toast"),
+    aboutModal: $("aboutModal")
+  };
+
+  function setTone(node, tone) {
+    node.classList.remove("ok", "warn", "danger");
+    if (tone) node.classList.add(tone);
+  }
+
+  function showToast(message) {
+    el.toast.textContent = message;
+    el.toast.classList.add("show");
+    clearTimeout(showToast.timer);
+    showToast.timer = setTimeout(() => el.toast.classList.remove("show"), 2200);
+  }
+
+  function formatDuration(seconds) {
+    const total = Math.max(0, Math.floor(seconds));
+    const m = String(Math.floor(total / 60)).padStart(2, "0");
+    const s = String(total % 60).padStart(2, "0");
+    return `${m}:${s}`;
+  }
+
+  function formatDate() {
+    const now = new Date();
+    const months = ["ЯНВ","ФЕВ","МАР","АПР","МАЙ","ИЮН","ИЮЛ","АВГ","СЕН","ОКТ","НОЯ","ДЕК"];
+    const dd = String(now.getDate()).padStart(2, "0");
+    const hh = String(now.getHours()).padStart(2, "0");
+    const mm = String(now.getMinutes()).padStart(2, "0");
+    return `${dd} ${months[now.getMonth()]} · ${hh}:${mm}`;
+  }
+
+  function applyHero(name) {
+    const h = heroStates[name];
+    el.heroBadge.textContent = h.badge;
+    el.heroTitle.textContent = h.title;
+    el.heroDesc.textContent = h.desc;
+    setTone(el.heroBadge, h.color);
+    el.startBtn.textContent = h.button;
+    el.startBtn.disabled = name === "scanning";
+  }
+
+  function visibleFindings() {
+    return findings.filter((f) => state.weak || !f.weak);
+  }
+
+  function buildReport() {
+    const files = visibleFindings().filter((f) => f.kind !== "package");
+    const packages = visibleFindings().filter((f) => f.kind === "package");
+    const hidden = state.weak ? 0 : findings.filter((f) => f.weak).length;
+    const total = files.length + packages.length;
+
+    const lines = [];
+    lines.push("=== TRACE 2.3 — HTML DEMO ===");
+    lines.push("Корень: /storage/emulated/0/Download (демо-набор)");
+    lines.push("Файлов проверено: 742");
+    lines.push("Папок проверено: 31");
+    lines.push("Ошибок доступа: 0");
+    lines.push(`Показаны слабые совпадения: ${state.weak ? "да" : "нет"}`);
+    lines.push("");
+
+    if (total === 0) {
+      lines.push("Статус: ЧИСТО");
+      lines.push("Подозрительных файлов, папок и пакетов не найдено.");
+      if (hidden > 0) {
+        lines.push(`Слабых совпадений скрыто: ${hidden}`);
+      }
+    } else {
+      lines.push(`Статус: НАЙДЕНЫ СОВПАДЕНИЯ (${total})`);
+      if (hidden > 0) lines.push(`Слабых скрыто: ${hidden}`);
+      lines.push("");
+      lines.push("--- ФАЙЛЫ И ПАПКИ ---");
+      for (const f of files) {
+        lines.push(`${f.path}  [${f.score}/100]  ${f.category}`);
+        for (const reason of f.reasons) lines.push(`  • ${reason}`);
+      }
+      lines.push("");
+      lines.push("--- ПАКЕТЫ ---");
+      for (const p of packages) {
+        lines.push(`${p.path} | ${p.label} | ${p.score}/100`);
+        for (const reason of p.reasons) lines.push(`  • ${reason}`);
+      }
+    }
+    lines.push("");
+    lines.push("Демо: реальный скан памяти и пакетов доступен в нативной Android-сборке.");
+    return { text: lines.join("\n"), total, hidden, files, packages };
+  }
+
+  function renderResult() {
+    const report = buildReport();
+    state.report = report.text;
+    el.report.textContent = report.text;
+    el.copyBtn.disabled = false;
+
+    const tone = report.total > 0 ? "danger" : (report.hidden > 0 ? "warn" : "ok");
+    setTone(el.report, tone);
+    setTone(el.heroBadge, tone);
+    setTone(el.statusLine, tone);
+    setTone(el.lastTitle, tone);
+
+    if (report.total > 0) {
+      el.heroBadge.textContent = "● НАЙДЕНО";
+      el.heroTitle.textContent = "Найдены совпадения";
+      el.heroDesc.textContent = "Проверь отчёт ниже: сильные находки, оценки достоверности и признаки.";
+      el.statusLine.textContent = "Завершено: найдены совпадения";
+      el.lastTitle.textContent = `Найдено: ${report.total}`;
+      el.lastSub.textContent = `Файлов: 742, папок: 31.${report.hidden > 0 ? ` Слабых скрыто: ${report.hidden}.` : ""}`;
+    } else {
+      el.heroBadge.textContent = report.hidden > 0 ? "● СЛАБЫЕ СКРЫТЫ" : "● ГОТОВО";
+      el.heroTitle.textContent = report.hidden > 0 ? "Сильных совпадений нет" : "Чисто";
+      el.heroDesc.textContent = report.hidden > 0
+        ? `Слабых совпадений скрыто: ${report.hidden}. Включи переключатель, чтобы увидеть.`
+        : "Совпадений не найдено. Отчёт ниже.";
+      el.statusLine.textContent = report.hidden > 0
+        ? "Завершено: слабые совпадения скрыты"
+        : "Завершено: чисто";
+      el.lastTitle.textContent = report.hidden > 0 ? `Слабых: ${report.hidden}` : "Чисто";
+      el.lastSub.textContent = "Файлов: 742, папок: 31.";
+    }
+  }
+
+  function resetReadyUi() {
+    state.scanState = "ready";
+    state.progress = 0;
+    state.files = 0;
+    state.elapsed = 0;
+    state.speed = 0;
+    state.report = "";
+
+    applyHero("ready");
+    el.timeValue.textContent = "—";
+    el.speedValue.textContent = "—";
+    el.remainValue.textContent = "—";
+    el.progressTrack.classList.remove("active");
+    el.progressFill.style.width = "0%";
+    el.statusLine.textContent = "Ожидание запуска";
+    setTone(el.statusLine, "");
+    setTone(el.report, "");
+    setTone(el.lastTitle, "");
+    el.lastTitle.textContent = "Проверок пока нет";
+    el.lastSub.textContent = "Здесь появится результат текущего сеанса.";
+    el.report.textContent = "Отчёт появится здесь.";
+    el.copyBtn.disabled = true;
+  }
+
+  function stageFor(progress) {
+    if (progress < 18) return "Проверка пакетов";
+    if (progress < 42) return "Анализ PE-структуры";
+    if (progress < 66) return "Проверка Lua/Luau/JSON";
+    if (progress < 88) return "Сканирование памяти";
+    return "Формирование отчёта";
+  }
+
+  function updateScanningUi() {
+    const p = Math.min(100, state.progress);
+    const stage = stageFor(p);
+    el.timeValue.textContent = formatDuration(state.elapsed);
+    el.speedValue.textContent = `${state.speed} ф/с`;
+    el.remainValue.textContent = "—";
+    el.progressFill.style.width = `${p}%`;
+    el.statusLine.textContent = `${stage} · ${Math.floor(p)}% · ${state.files} файлов`;
+    setTone(el.statusLine, "");
+  }
+
+  function startScan() {
+    if (state.scanState === "scanning") return;
+
+    state.scanState = "scanning";
+    state.progress = 0;
+    state.files = 0;
+    state.elapsed = 0;
+    state.speed = 0;
+    state.report = "";
+    state.startedAt = performance.now();
+
+    applyHero("scanning");
+    el.copyBtn.disabled = true;
+    el.report.textContent = "Идёт сканирование…";
+    setTone(el.report, "");
+    el.progressTrack.classList.add("active");
+    el.progressFill.style.width = "0%";
+    el.lastTitle.textContent = "Идёт проверка";
+    el.lastTitle.className = "last-title";
+    el.lastSub.textContent = "Результат появится после завершения.";
+
+    clearInterval(state.timer);
+    state.timer = setInterval(() => {
+      const elapsed = (performance.now() - state.startedAt) / 1000;
+      state.elapsed = elapsed;
+      state.progress = Math.min(100, state.progress + 1.25 + Math.random() * 0.9);
+      state.files = Math.min(742, Math.round(elapsed * 545));
+      state.speed = Math.round(state.files / Math.max(elapsed, 0.1));
+      updateScanningUi();
+
+      if (state.progress >= 100) {
+        clearInterval(state.timer);
+        state.timer = null;
+        state.files = 742;
+        state.elapsed = Math.max(elapsed, 1.2);
+        state.speed = Math.round(state.files / state.elapsed);
+        state.scanState = "found";
+        el.progressTrack.classList.remove("active");
+        el.timeValue.textContent = formatDuration(state.elapsed);
+        el.speedValue.textContent = `${state.speed} ф/с`;
+        el.remainValue.textContent = "0 с";
+        applyHero("found");
+        renderResult();
+      }
+    }, 70);
+  }
+
+  el.startBtn.addEventListener("click", startScan);
+
+  el.weakToggle.addEventListener("change", () => {
+    state.weak = el.weakToggle.checked;
+    if (state.scanState === "found") {
+      renderResult();
+    }
+  });
+
+  el.copyBtn.addEventListener("click", async () => {
+    if (!state.report) return;
+    try {
+      await navigator.clipboard.writeText(state.report);
+      showToast("Отчёт скопирован");
+    } catch (e) {
+      const area = document.createElement("textarea");
+      area.value = state.report;
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      try {
+        document.execCommand("copy");
+        showToast("Отчёт скопирован");
+      } catch (err) {
+        showToast("Не удалось скопировать отчёт");
+      }
+      area.remove();
+    }
+  });
+
+  document.querySelectorAll(".scope-card").forEach((card) => {
+    card.addEventListener("click", () => {
+      if (card.classList.contains("active")) return;
+      showToast("В этой демо-сборке доступна быстрая проверка.");
+    });
+  });
+
+  function openSidebar() {
+    el.sidebar.classList.add("open");
+    el.scrim.classList.add("open");
+  }
+
+  function closeSidebar() {
+    el.sidebar.classList.remove("open");
+    el.scrim.classList.remove("open");
+  }
+
+  el.menuBtn.addEventListener("click", openSidebar);
+  el.scrim.addEventListener("click", closeSidebar);
+
+  document.querySelectorAll(".nav-item").forEach((item) => {
+    item.addEventListener("click", () => {
+      const id = item.dataset.nav;
+      closeSidebar();
+
+      if (id === "scan") return;
+      if (id === "results") {
+        $("reportCard").scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
+      }
+      if (id === "about") {
+        el.aboutModal.classList.remove("hidden");
+        return;
+      }
+
+      const names = {
+        search: "Поиск файлов",
+        sha: "База SHA-256",
+        everything: "Everything",
+        history: "История",
+        pult: "Пульт",
+        diag: "Диагностика"
+      };
+      showToast(`Раздел «${names[id] || id}» в демо недоступен.`);
+    });
+  });
+
+  $("aboutClose").addEventListener("click", () => {
+    el.aboutModal.classList.add("hidden");
+  });
+
+  el.aboutModal.addEventListener("click", (event) => {
+    if (event.target === el.aboutModal) el.aboutModal.classList.add("hidden");
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    closeSidebar();
+    el.aboutModal.classList.add("hidden");
+  });
+
+  function drawTopography() {
+    const canvas = $("topo");
+    if (!canvas) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const width = Math.max(1, rect.width);
+    const height = Math.max(1, rect.height);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+
+    ctx.lineWidth = 0.9;
+    ctx.strokeStyle = "rgba(95, 140, 112, 0.35)";
+
+    for (let i = 0; i < 9; i++) {
+      const baseY = height * (0.2 + i * 0.08);
+      ctx.beginPath();
+      for (let x = 0; x <= 20; x++) {
+        const px = width * x / 20;
+        const py = baseY + Math.sin(x * 0.55 + i * 0.4) * height * 0.025;
+        if (x === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = "rgba(95, 140, 112, 0.5)";
+    for (let i = 0; i < 8; i++) {
+      const cx = width * 0.55;
+      const cy = height * 0.5;
+      const rx = width * (0.10 + i * 0.055);
+      const ry = height * (0.07 + i * 0.05);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = "#B7E3A6";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(width * 0.15, height * 0.85);
+    ctx.bezierCurveTo(
+      width * 0.35, height * 0.35,
+      width * 0.55, height * 0.75,
+      width * 0.85, height * 0.25
+    );
+    ctx.stroke();
+  }
+
+  $("dateLabel").textContent = formatDate();
+  drawTopography();
+  window.addEventListener("resize", () => {
+    window.requestAnimationFrame(drawTopography);
+  });
+
+  resetReadyUi();
+})();
+</script>
+</body>
+</html>
