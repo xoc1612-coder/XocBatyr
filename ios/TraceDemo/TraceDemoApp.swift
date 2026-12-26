@@ -206,7 +206,8 @@ struct ContentView: View {
     @State private var windowsArtifacts = false
     @State private var allExtensions = false
     @State private var scanSource: ScanSource = .files
-    @StateObject private var pickerHost = DocumentPickerHost()
+    @State private var isImportingFolder = false
+    @State private var isImportingFiles = false
     @State private var pickerNote = ""
     @State private var traceDemoItems: [DocItem] = []
     @State private var selectedURLs: [URL] = []
@@ -244,6 +245,32 @@ struct ContentView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .fileImporter(
+            isPresented: $isImportingFolder,
+            allowedContentTypes: [.folder],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                pickerNote = ""
+                applySelection(urls)
+            case .failure(let error):
+                pickerNote = "Ошибка выбора папки: \(error.localizedDescription)"
+            }
+        }
+        .fileImporter(
+            isPresented: $isImportingFiles,
+            allowedContentTypes: [.item],
+            allowsMultipleSelection: true
+        ) { result in
+            switch result {
+            case .success(let urls):
+                pickerNote = ""
+                applySelection(urls)
+            case .failure(let error):
+                pickerNote = "Ошибка выбора файлов: \(error.localizedDescription)"
+            }
+        }
     }
 
     // MARK: - Navigation
@@ -1094,7 +1121,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 14) {
                 screenHeader(
                     title: "О сканере",
-                    subtitle: "Trace 3.2.4 · iOS-демо.",
+                    subtitle: "Trace 3.2.5 · iOS-демо.",
                     date: nil
                 )
 
@@ -1119,7 +1146,7 @@ struct ContentView: View {
                 infoCard(
                     icon: "info.circle",
                     title: "Версия",
-                    text: "TRACE 3.2.4 (сборка 324) · iOS · реальный скан выбранных файлов + демо-режим."
+                    text: "TRACE 3.2.5 (сборка 325) · iOS · реальный скан выбранных файлов + демо-режим."
                 )
             }
             .padding(.horizontal, 16)
@@ -1626,23 +1653,13 @@ struct ContentView: View {
     }
 
     private func openImporter(folder: Bool) {
-        let what = folder ? "папки" : "файлов"
-        pickerNote = "Открываю системный пикер \(what)…"
-        pickerHost.onPick = { urls in
-            pickerNote = ""
-            applySelection(urls)
-        }
-        pickerHost.onCancel = {
-            pickerNote = "Выбор отменён."
-        }
-        let opened = pickerHost.present(folder: folder)
-        if opened {
-            pickerNote = folder
-                ? "Пикер открыт: зайди в нужную папку и нажми «Открыть». Если кнопка «Открыть» не реагирует — используй «Выбрать файлы»."
-                : "Пикер открыт: отметь файлы и нажми «Открыть»."
+        pickerNote = folder
+            ? "Открываю пикер папки: зайди в нужную папку и нажми «Открыть»."
+            : "Открываю пикер файлов: отметь файлы и нажми «Открыть»."
+        if folder {
+            isImportingFolder = true
         } else {
-            pickerNote = "Не удалось открыть пикер: нет активного окна."
-            showToast("Не удалось открыть пикер")
+            isImportingFiles = true
         }
     }
 
@@ -1671,11 +1688,24 @@ struct ContentView: View {
     private func effectiveRoots(_ urls: [URL]) -> [URL] {
         guard let first = urls.first else { return [] }
         let fm = FileManager.default
+
+        var started: [URL] = []
+        for url in urls {
+            if url.startAccessingSecurityScopedResource() {
+                started.append(url)
+            }
+        }
+        defer {
+            for url in started {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+
         var isDir: ObjCBool = false
         let filesOnly = urls.allSatisfy { url in
             fm.fileExists(atPath: url.path, isDirectory: &isDir) && !isDir.boolValue
         }
-        guard filesOnly, urls.count >= 1 else { return urls }
+        guard filesOnly else { return urls }
 
         let parent = first.deletingLastPathComponent()
         let sameParent = urls.allSatisfy { $0.deletingLastPathComponent() == parent }
@@ -1694,7 +1724,7 @@ struct ContentView: View {
 
     private func buildReport() -> String {
         var lines: [String] = []
-        lines.append("=== TRACE 3.2.4 (сборка 324) — iOS ===")
+        lines.append("=== TRACE 3.2.5 (сборка 325) — iOS ===")
         if visibleFindings.isEmpty {
             lines.append("Статус: ЧИСТО")
         } else {
@@ -1828,54 +1858,6 @@ private struct DocItem: Identifiable {
     }
 }
 
-private final class DocumentPickerHost: NSObject, ObservableObject, UIDocumentPickerDelegate {
-    var onPick: (([URL]) -> Void)?
-    var onCancel: (() -> Void)?
-
-    func present(folder: Bool) -> Bool {
-        let controller: UIDocumentPickerViewController
-        if folder {
-            controller = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
-            controller.allowsMultipleSelection = false
-        } else {
-            controller = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: false)
-            controller.allowsMultipleSelection = true
-        }
-        controller.delegate = self
-        controller.shouldShowFileExtensions = true
-        guard let top = Self.topViewController() else { return false }
-        if let existing = top.presentedViewController {
-            existing.dismiss(animated: false) {
-                Self.topViewController()?.present(controller, animated: true)
-            }
-            return true
-        }
-        top.present(controller, animated: true)
-        return true
-    }
-
-    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        onPick?(urls)
-    }
-
-    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-        onCancel?()
-    }
-
-    private static func topViewController() -> UIViewController? {
-        let scenes = UIApplication.shared.connectedScenes
-        let active = scenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene
-        let fallback = scenes.compactMap { $0 as? UIWindowScene }.first
-        guard let scene = active ?? fallback else { return nil }
-        let window = scene.windows.first(where: { $0.isKeyWindow }) ?? scene.windows.first
-        var top = window?.rootViewController
-        while let presented = top?.presentedViewController {
-            top = presented
-        }
-        return top
-    }
-}
-
 private struct RealScanOutcome {
     let findings: [Finding]
     let filesScanned: Int
@@ -1985,18 +1967,6 @@ private enum IOSScanner {
         var files = 0
         var dirs = 0
         var errors = 0
-        var secured: [URL] = []
-
-        for root in roots {
-            if root.startAccessingSecurityScopedResource() {
-                secured.append(root)
-            }
-        }
-        defer {
-            for root in secured {
-                root.stopAccessingSecurityScopedResource()
-            }
-        }
 
         let keys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey, .fileSizeKey, .nameKey]
         let keySet = Set(keys)
@@ -2012,13 +1982,22 @@ private enum IOSScanner {
 
         for root in roots {
             if control.isCancelled { break }
-            guard fm.fileExists(atPath: root.path) else {
+
+            let didStart = root.startAccessingSecurityScopedResource()
+            defer {
+                if didStart {
+                    root.stopAccessingSecurityScopedResource()
+                }
+            }
+
+            var isDirectory: ObjCBool = false
+            guard fm.fileExists(atPath: root.path, isDirectory: &isDirectory) else {
                 errors += 1
                 continue
             }
 
             let values = try? root.resourceValues(forKeys: keySet)
-            if values?.isDirectory == true {
+            if isDirectory.boolValue || values?.isDirectory == true {
                 guard let enumerator = fm.enumerator(
                     at: root,
                     includingPropertiesForKeys: keys,
