@@ -793,12 +793,12 @@ class MainActivity : Activity() {
             background = roundedBg(Color.parseColor("#0F1A15"), 8, 1, BORDER)
         }
         val dot = TextView(this).apply {
-            text = "●"
+            this.text = "●"
             textSize = 9f
             setTextColor(if (on) ACCENT else MUTED)
         }
         val label = TextView(this).apply {
-            text = text
+            this.text = text
             textSize = 10f
             setTextColor(MUTED)
             setPadding(dp(6), 0, 0, 0)
