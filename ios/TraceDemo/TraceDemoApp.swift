@@ -721,8 +721,7 @@ private struct SidebarView: View {
         .padding(.top, 14)
         .padding(.bottom, 12)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(colorSidebarBg)
-        .ignoresSafeArea(edges: .vertical)
+        .background(colorSidebarBg.ignoresSafeArea())
     }
 
     private var brand: some View {
