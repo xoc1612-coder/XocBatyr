@@ -208,6 +208,7 @@ struct ContentView: View {
     @State private var scanSource: ScanSource = .files
     @StateObject private var pickerHost = DocumentPickerHost()
     @State private var pickerNote = ""
+    @State private var traceDemoItems: [DocItem] = []
     @State private var selectedURLs: [URL] = []
     @State private var selectedLabel = ""
     @State private var realFindings: [Finding]?
@@ -393,6 +394,9 @@ struct ContentView: View {
             .padding(.top, 14)
             .padding(.bottom, 24)
         }
+        .onAppear {
+            refreshTraceDemo()
+        }
     }
 
     private var sourcePicker: some View {
@@ -444,7 +448,7 @@ struct ContentView: View {
                 .font(.system(size: 14, weight: .bold))
                 .foregroundColor(colorText)
 
-            Text("Выбери папку или файлы из приложения «Файлы». Если кнопка «Открыть» в папке не реагирует (так бывает у sideload-подписи), выбери файлы кнопкой «Выбрать файлы» или скопируй их в TRACE Demo через «Файлы» — эта папка проверяется по умолчанию.")
+            Text("Без пикера: скопируй файлы в «Файлы» → «На iPhone» → «TRACE Demo» — эта папка проверяется по умолчанию. Кнопки пикера тоже работают, но на iOS 27 у sideload-подписи «Открыть» в папке может не срабатывать.")
                 .font(.system(size: 11))
                 .foregroundColor(colorMuted)
                 .lineSpacing(2)
@@ -478,6 +482,57 @@ struct ContentView: View {
                     .font(.system(size: 10))
                     .foregroundColor(colorMuted)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Rectangle()
+                .fill(colorBorder)
+                .frame(height: 1)
+
+            HStack {
+                Text("Папка TRACE Demo внутри приложения")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(colorText)
+
+                Spacer()
+
+                Button("Обновить") {
+                    refreshTraceDemo()
+                    showToast("Список обновлён")
+                }
+                .font(.system(size: 11, weight: .bold))
+                .foregroundColor(colorAccent)
+            }
+
+            if traceDemoItems.isEmpty {
+                Text("Пусто. Открой «Файлы» → «На iPhone» → «TRACE Demo», скопируй туда файлы или папки (например, из «Загрузок») и нажми «Обновить». Эта папка проверяется кнопкой «Начать проверку» без системного пикера.")
+                    .font(.system(size: 10))
+                    .foregroundColor(colorMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VStack(spacing: 6) {
+                    ForEach(Array(traceDemoItems.prefix(20))) { item in
+                        HStack(spacing: 8) {
+                            Image(systemName: item.isDirectory ? "folder.fill" : "doc.fill")
+                                .font(.system(size: 11))
+                                .foregroundColor(colorAccent)
+                            Text(item.name)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundColor(colorText)
+                                .lineLimit(1)
+                            Spacer()
+                            Text(item.detail)
+                                .font(.system(size: 10))
+                                .foregroundColor(colorMuted)
+                        }
+                    }
+
+                    if traceDemoItems.count > 20 {
+                        Text("…и ещё \(traceDemoItems.count - 20)")
+                            .font(.system(size: 10))
+                            .foregroundColor(colorMuted)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
             }
         }
         .padding(14)
@@ -1039,7 +1094,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 14) {
                 screenHeader(
                     title: "О сканере",
-                    subtitle: "Trace 3.2.3 · iOS-демо.",
+                    subtitle: "Trace 3.2.4 · iOS-демо.",
                     date: nil
                 )
 
@@ -1064,7 +1119,7 @@ struct ContentView: View {
                 infoCard(
                     icon: "info.circle",
                     title: "Версия",
-                    text: "TRACE 3.2.3 (сборка 323) · iOS · реальный скан выбранных файлов + демо-режим."
+                    text: "TRACE 3.2.4 (сборка 324) · iOS · реальный скан выбранных файлов + демо-режим."
                 )
             }
             .padding(.horizontal, 16)
@@ -1461,6 +1516,7 @@ struct ContentView: View {
         var roots = effectiveRoots(selectedURLs)
         if roots.isEmpty, let documents {
             roots = [documents]
+            refreshTraceDemo()
         }
         guard !roots.isEmpty else {
             showToast("Нет доступных файлов для проверки.")
@@ -1540,6 +1596,35 @@ struct ContentView: View {
         }
     }
 
+    private func refreshTraceDemo() {
+        let fm = FileManager.default
+        guard let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            traceDemoItems = []
+            return
+        }
+        let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey]
+        let urls = (try? fm.contentsOfDirectory(
+            at: docs,
+            includingPropertiesForKeys: keys,
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        let items = urls.compactMap { url -> DocItem? in
+            let values = try? url.resourceValues(forKeys: Set(keys))
+            let isDir = values?.isDirectory ?? false
+            return DocItem(
+                name: url.lastPathComponent,
+                isDirectory: isDir,
+                size: Int64(values?.fileSize ?? 0)
+            )
+        }
+        traceDemoItems = items.sorted { lhs, rhs in
+            if lhs.isDirectory != rhs.isDirectory {
+                return lhs.isDirectory
+            }
+            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+        }
+    }
+
     private func openImporter(folder: Bool) {
         let what = folder ? "папки" : "файлов"
         pickerNote = "Открываю системный пикер \(what)…"
@@ -1609,7 +1694,7 @@ struct ContentView: View {
 
     private func buildReport() -> String {
         var lines: [String] = []
-        lines.append("=== TRACE 3.2.3 (сборка 323) — iOS ===")
+        lines.append("=== TRACE 3.2.4 (сборка 324) — iOS ===")
         if visibleFindings.isEmpty {
             lines.append("Статус: ЧИСТО")
         } else {
@@ -1720,6 +1805,26 @@ private final class ScanControl {
         while isPaused && !isCancelled {
             Thread.sleep(forTimeInterval: 0.08)
         }
+    }
+}
+
+private struct DocItem: Identifiable {
+    let id = UUID()
+    let name: String
+    let isDirectory: Bool
+    let size: Int64
+
+    var detail: String {
+        if isDirectory {
+            return "папка"
+        }
+        if size < 1024 {
+            return "\(size) Б"
+        }
+        if size < 1024 * 1024 {
+            return String(format: "%.1f КБ", Double(size) / 1024.0)
+        }
+        return String(format: "%.1f МБ", Double(size) / (1024.0 * 1024.0))
     }
 }
 
