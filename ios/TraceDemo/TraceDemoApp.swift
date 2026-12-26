@@ -444,7 +444,7 @@ struct ContentView: View {
                 .font(.system(size: 14, weight: .bold))
                 .foregroundColor(colorText)
 
-            Text("Выбери папку или файлы из приложения «Файлы». Можно также скопировать файлы в TRACE Demo через «Файлы» — они появятся в папке приложения.")
+            Text("Выбери папку или файлы из приложения «Файлы». Если кнопка «Открыть» в папке не реагирует (так бывает у sideload-подписи), выбери файлы кнопкой «Выбрать файлы» или скопируй их в TRACE Demo через «Файлы» — эта папка проверяется по умолчанию.")
                 .font(.system(size: 11))
                 .foregroundColor(colorMuted)
                 .lineSpacing(2)
@@ -1039,7 +1039,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 14) {
                 screenHeader(
                     title: "О сканере",
-                    subtitle: "Trace 3.2.2 · iOS-демо.",
+                    subtitle: "Trace 3.2.3 · iOS-демо.",
                     date: nil
                 )
 
@@ -1064,7 +1064,7 @@ struct ContentView: View {
                 infoCard(
                     icon: "info.circle",
                     title: "Версия",
-                    text: "TRACE 3.2.2 (сборка 322) · iOS · реальный скан выбранных файлов + демо-режим."
+                    text: "TRACE 3.2.3 (сборка 323) · iOS · реальный скан выбранных файлов + демо-режим."
                 )
             }
             .padding(.horizontal, 16)
@@ -1458,7 +1458,7 @@ struct ContentView: View {
             for: .documentDirectory,
             in: .userDomainMask
         ).first
-        var roots = selectedURLs
+        var roots = effectiveRoots(selectedURLs)
         if roots.isEmpty, let documents {
             roots = [documents]
         }
@@ -1553,7 +1553,7 @@ struct ContentView: View {
         let opened = pickerHost.present(folder: folder)
         if opened {
             pickerNote = folder
-                ? "Пикер открыт: зайди в нужную папку и нажми «Открыть»."
+                ? "Пикер открыт: зайди в нужную папку и нажми «Открыть». Если кнопка «Открыть» не реагирует — используй «Выбрать файлы»."
                 : "Пикер открыт: отметь файлы и нажми «Открыть»."
         } else {
             pickerNote = "Не удалось открыть пикер: нет активного окна."
@@ -1583,9 +1583,33 @@ struct ContentView: View {
         showToast("Выбрано: \(selectedLabel)")
     }
 
+    private func effectiveRoots(_ urls: [URL]) -> [URL] {
+        guard let first = urls.first else { return [] }
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        let filesOnly = urls.allSatisfy { url in
+            fm.fileExists(atPath: url.path, isDirectory: &isDir) && !isDir.boolValue
+        }
+        guard filesOnly, urls.count >= 1 else { return urls }
+
+        let parent = first.deletingLastPathComponent()
+        let sameParent = urls.allSatisfy { $0.deletingLastPathComponent() == parent }
+        guard sameParent else { return urls }
+
+        let granted = parent.startAccessingSecurityScopedResource()
+        let readable = (try? fm.contentsOfDirectory(atPath: parent.path)) != nil
+        if granted {
+            parent.stopAccessingSecurityScopedResource()
+        }
+        if readable {
+            return urls + [parent]
+        }
+        return urls
+    }
+
     private func buildReport() -> String {
         var lines: [String] = []
-        lines.append("=== TRACE 3.2.2 (сборка 322) — iOS ===")
+        lines.append("=== TRACE 3.2.3 (сборка 323) — iOS ===")
         if visibleFindings.isEmpty {
             lines.append("Статус: ЧИСТО")
         } else {
@@ -1939,12 +1963,14 @@ private enum IOSScanner {
             }
             return lhs.score > rhs.score
         }
+        var seenPaths = Set<String>()
+        let deduped = sorted.filter { seenPaths.insert($0.path).inserted }
         let rootLabel = roots.count == 1
             ? roots[0].lastPathComponent
             : "\(roots.count) источник(ов)"
 
         return RealScanOutcome(
-            findings: sorted,
+            findings: deduped,
             filesScanned: files,
             dirsScanned: dirs,
             errors: errors,
