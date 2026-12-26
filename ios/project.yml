@@ -20,6 +20,8 @@ targets:
         CFBundleDisplayName: "TRACE Demo"
         CFBundleShortVersionString: "3.2.1"
         CFBundleVersion: "321"
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UILaunchScreen: {}

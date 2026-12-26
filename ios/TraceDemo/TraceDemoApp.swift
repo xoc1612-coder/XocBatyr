@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 import Foundation
 import Dispatch
+import UniformTypeIdentifiers
 
 @main
 struct TraceDemoApp: App {
@@ -180,11 +181,17 @@ private enum AppTab: Hashable {
     case about
 }
 
+private enum ScanSource: Hashable {
+    case demo
+    case files
+}
+
 struct ContentView: View {
     @State private var tab: AppTab = .scan
     @State private var heroState: HeroState = .ready
     @State private var progress: Double = 0
     @State private var filesScanned = 0
+    @State private var dirsScanned = 0
     @State private var elapsed = 0.0
     @State private var speed = 0
     @State private var showWeak = false
@@ -198,6 +205,13 @@ struct ContentView: View {
     @State private var browserHistory = false
     @State private var windowsArtifacts = false
     @State private var allExtensions = false
+    @State private var scanSource: ScanSource = .demo
+    @State private var showFolderImporter = false
+    @State private var showFileImporter = false
+    @State private var selectedURLs: [URL] = []
+    @State private var selectedLabel = ""
+    @State private var realFindings: [Finding]?
+    @State private var realControl: ScanControl?
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -229,6 +243,20 @@ struct ContentView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .fileImporter(
+            isPresented: $showFolderImporter,
+            allowedContentTypes: [.folder],
+            allowsMultipleSelection: false
+        ) { result in
+            handleImport(result)
+        }
+        .fileImporter(
+            isPresented: $showFileImporter,
+            allowedContentTypes: [.item],
+            allowsMultipleSelection: true
+        ) { result in
+            handleImport(result)
+        }
     }
 
     // MARK: - Navigation
@@ -249,7 +277,7 @@ struct ContentView: View {
 
             Spacer()
 
-            Text("ДЕМО")
+            Text("iOS")
                 .font(.system(size: 9, weight: .bold))
                 .foregroundColor(colorAccent)
                 .tracking(0.8)
@@ -291,7 +319,7 @@ struct ContentView: View {
                 .report,
                 icon: "doc.text",
                 title: "Отчёт",
-                badge: heroState == .found ? "\(visibleFindings.count)" : nil
+                badge: hasReport && !visibleFindings.isEmpty ? "\(visibleFindings.count)" : nil
             )
             tabButton(.about, icon: "info.circle", title: "О сканере", badge: nil)
         }
@@ -352,9 +380,15 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 14) {
                 screenHeader(
                     title: "Сканирование",
-                    subtitle: "Демо-проверка следов читов Roblox на этом iPhone.",
+                    subtitle: "Проверка следов читов Roblox на этом iPhone.",
                     date: dateLabel
                 )
+
+                sourcePicker
+
+                if scanSource == .files {
+                    realFilePickerCard
+                }
 
                 heroCard
                 statsCard
@@ -373,6 +407,94 @@ struct ContentView: View {
             .padding(.top, 14)
             .padding(.bottom, 24)
         }
+    }
+
+    private var sourcePicker: some View {
+        HStack(spacing: 8) {
+            sourceButton("Демо", source: .demo)
+            sourceButton("Файлы iPhone", source: .files)
+        }
+    }
+
+    private func sourceButton(_ title: String, source: ScanSource) -> some View {
+        let selected = scanSource == source
+        return Button {
+            if scanSource != source {
+                scanTask?.cancel()
+                scanTask = nil
+                realControl?.cancel()
+                realControl = nil
+                scanSource = source
+                realFindings = source == .files ? [] : nil
+                heroState = .ready
+                isPaused = false
+                progress = 0
+                filesScanned = 0
+                dirsScanned = 0
+                elapsed = 0
+                speed = 0
+                copied = false
+                currentPath = "Ожидание запуска"
+            }
+        } label: {
+            Text(title)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundColor(selected ? colorAccentDark : colorText)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(selected ? colorAccent : colorCard)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 11)
+                        .stroke(selected ? colorAccent : colorBorder, lineWidth: 1)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 11))
+        }
+        .buttonStyle(PressableButtonStyle())
+        .accessibilityLabel(title)
+    }
+
+    private var realFilePickerCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Реальная проверка файлов")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundColor(colorText)
+
+            Text("Выбери папку или файлы из приложения «Файлы». Можно также скопировать файлы в TRACE Demo через «Файлы» — они появятся в папке приложения.")
+                .font(.system(size: 11))
+                .foregroundColor(colorMuted)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 8) {
+                Button("Выбрать папку") {
+                    showFolderImporter = true
+                }
+                .buttonStyle(OutlineButtonStyle())
+
+                Button("Выбрать файлы") {
+                    showFileImporter = true
+                }
+                .buttonStyle(OutlineButtonStyle())
+            }
+
+            if !selectedLabel.isEmpty {
+                Text("Выбрано: \(selectedLabel)")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(colorAccent)
+                    .lineLimit(2)
+            } else {
+                Text("Без выбора проверяется папка TRACE Demo в «Файлах».")
+                    .font(.system(size: 10))
+                    .foregroundColor(colorMuted)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(colorCard)
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(colorBorder, lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 
     private var heroCard: some View {
@@ -698,7 +820,7 @@ struct ContentView: View {
 
             Spacer(minLength: 4)
 
-            if heroState == .found {
+            if hasReport {
                 Button("Отчёт") {
                     withAnimation(.easeInOut(duration: 0.2)) {
                         tab = .report
@@ -737,7 +859,7 @@ struct ContentView: View {
                     date: dateLabel
                 )
 
-                if heroState == .found {
+                if hasReport {
                     reportSummary
 
                     weakToggleRow
@@ -760,7 +882,9 @@ struct ContentView: View {
                         emptyState(
                             icon: "checkmark.shield",
                             title: "Совпадений нет",
-                            message: "Включи слабые совпадения, чтобы увидеть находки с низкой достоверностью."
+                            message: hiddenWeakCount > 0
+                                ? "Включи слабые совпадения, чтобы увидеть находки с низкой достоверностью."
+                                : "Проверка не нашла подозрительных совпадений."
                         )
                     } else {
                         ForEach(visibleFindings) { finding in
@@ -929,25 +1053,25 @@ struct ContentView: View {
                 infoCard(
                     icon: "viewfinder",
                     title: "Что это",
-                    text: "Мобильный интерфейс TRACE для проверки следов читов Roblox. В демо доступны сканер, отчёт, оценки достоверности и слабые совпадения."
+                    text: "Мобильный TRACE для проверки следов читов Roblox. Можно выбрать реальную папку или файлы из приложения «Файлы» либо включить демо-набор."
                 )
 
                 infoCard(
                     icon: "lock.shield",
                     title: "Ограничение iOS",
-                    text: "iOS не даёт приложению читать чужие файлы и список установленных программ. Поэтому скан здесь имитируется; реальный обход памяти и пакетов работает в Android-сборке."
+                    text: "iOS не даёт читать чужие приложения и системные пакеты. Но выбранные файлы и папки проверяются реально: имена, PE-сигнатуры и импорты, Lua/Luau, JSON, Windows-артефакты и корзины. Можно скопировать файлы в TRACE Demo через «Файлы»."
                 )
 
                 infoCard(
                     icon: "checklist",
                     title: "Что уже работает",
-                    text: "Запуск, пауза и остановка проверки, прогресс, этапы, текущий путь, 4 области проверки, дополнительные переключатели, отчёт, слабые совпадения, карточки находок и копирование отчёта."
+                    text: "Реальный скан выбранных файлов и папки TRACE Demo, пауза и остановка, прогресс, текущий путь, оценки 0–100, слабые совпадения, отчёт и копирование. Демо-режим показывает примеры находок."
                 )
 
                 infoCard(
                     icon: "info.circle",
                     title: "Версия",
-                    text: "TRACE 3.2.1 · демо-режим · один экран сканера, отдельные вкладки отчёта и информации."
+                    text: "TRACE 3.2.1 · iOS · реальный скан выбранных файлов + демо-режим."
                 )
             }
             .padding(.horizontal, 16)
@@ -1150,12 +1274,20 @@ struct ContentView: View {
         return result
     }
 
+    private var currentFindings: [Finding] {
+        realFindings ?? allFindings
+    }
+
     private var visibleFindings: [Finding] {
-        allFindings.filter { showWeak || !$0.weak }
+        currentFindings.filter { showWeak || !$0.weak }
     }
 
     private var hiddenWeakCount: Int {
-        showWeak ? 0 : allFindings.filter { $0.weak }.count
+        showWeak ? 0 : currentFindings.filter { $0.weak }.count
+    }
+
+    private var hasReport: Bool {
+        heroState == .found || heroState == .clean
     }
 
     private var statusLine: String {
@@ -1214,7 +1346,7 @@ struct ContentView: View {
             if hiddenWeakCount > 0 {
                 return "Слабых совпадений скрыто: \(hiddenWeakCount)."
             }
-            return "Файлов: 742, папок: 31."
+            return "Файлов: \(filesScanned), папок: \(dirsScanned)."
         case .error:
             return "Часть демо-данных недоступна."
         }
@@ -1237,29 +1369,48 @@ struct ContentView: View {
 
     private func togglePause() {
         guard heroState == .scanning else { return }
-        isPaused.toggle()
+        let newValue = !isPaused
+        isPaused = newValue
+        if scanSource == .files {
+            realControl?.setPaused(newValue)
+        }
     }
 
     private func stopScan() {
         guard heroState == .scanning else { return }
         scanTask?.cancel()
         scanTask = nil
+        realControl?.cancel()
+        realControl = nil
         isPaused = false
         heroState = .ready
         progress = 0
         filesScanned = 0
+        dirsScanned = 0
         elapsed = 0
         speed = 0
         currentPath = "Ожидание запуска"
+        if scanSource == .files {
+            realFindings = []
+        }
         showToast("Проверка остановлена")
     }
 
     private func startScan() {
+        if scanSource == .files {
+            startRealScan()
+            return
+        }
+
         scanTask?.cancel()
+        realControl?.cancel()
+        realControl = nil
+        realFindings = nil
         heroState = .scanning
         isPaused = false
         progress = 0
         filesScanned = 0
+        dirsScanned = 31
         elapsed = 0
         speed = 0
         copied = false
@@ -1303,12 +1454,133 @@ struct ContentView: View {
         }
     }
 
+    private func startRealScan() {
+        scanTask?.cancel()
+        realControl?.cancel()
+
+        let documents = FileManager.default.urls(
+            for: .documentDirectory,
+            in: .userDomainMask
+        ).first
+        var roots = selectedURLs
+        if roots.isEmpty, let documents {
+            roots = [documents]
+        }
+        guard !roots.isEmpty else {
+            showToast("Нет доступных файлов для проверки.")
+            return
+        }
+
+        let control = ScanControl()
+        realControl = control
+        realFindings = []
+        heroState = .scanning
+        isPaused = false
+        progress = 0.05
+        filesScanned = 0
+        dirsScanned = 0
+        elapsed = 0
+        speed = 0
+        copied = false
+        currentPath = "Подготовка к проверке файлов…"
+
+        let options = ScanOptions(
+            includeDeleted: includeDeleted,
+            useCache: useCache,
+            browserHistory: browserHistory,
+            windowsArtifacts: windowsArtifacts,
+            allExtensions: allExtensions
+        )
+        let started = Date()
+
+        let progressHandler: (Int, String) -> Void = { count, path in
+            DispatchQueue.main.async {
+                guard heroState == .scanning else { return }
+                let now = Date()
+                let seconds = max(now.timeIntervalSince(started), 0.1)
+                filesScanned = count
+                elapsed = now.timeIntervalSince(started)
+                speed = Int(Double(count) / seconds)
+                currentPath = path
+                progress = min(0.95, 0.08 + Double(count) / 350.0)
+            }
+        }
+
+        scanTask = Task.detached(priority: .userInitiated) {
+            let outcome = IOSScanner.scan(
+                roots: roots,
+                options: options,
+                control: control,
+                progress: progressHandler
+            )
+            await MainActor.run {
+                if control.isCancelled { return }
+                finishRealScan(outcome)
+            }
+        }
+    }
+
+    private func finishRealScan(_ outcome: RealScanOutcome) {
+        realControl = nil
+        scanTask = nil
+        isPaused = false
+        realFindings = outcome.findings
+        filesScanned = outcome.filesScanned
+        dirsScanned = outcome.dirsScanned
+        elapsed = outcome.elapsed
+        speed = outcome.filesScanned > 0
+            ? Int(Double(outcome.filesScanned) / max(outcome.elapsed, 0.1))
+            : 0
+        progress = 1
+        currentPath = "Завершено: \(outcome.rootLabel)"
+        heroState = outcome.findings.isEmpty ? .clean : .found
+
+        if outcome.filesScanned == 0 {
+            showToast("Файлы не найдены. Выбери папку или добавь файлы в TRACE Demo через «Файлы».")
+        }
+
+        withAnimation(.easeInOut(duration: 0.25)) {
+            tab = .report
+        }
+    }
+
+    private func handleImport(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            guard !urls.isEmpty else { return }
+            selectedURLs = urls
+            if urls.count == 1 {
+                selectedLabel = urls[0].lastPathComponent
+            } else {
+                selectedLabel = "\(urls.count) файлов/папок"
+            }
+            scanSource = .files
+            realFindings = []
+            if heroState != .scanning {
+                heroState = .ready
+                progress = 0
+                filesScanned = 0
+                dirsScanned = 0
+                elapsed = 0
+                speed = 0
+                currentPath = "Выбрано: \(selectedLabel)"
+            }
+            showToast("Выбрано: \(selectedLabel)")
+        case .failure(let error):
+            showToast("Не удалось выбрать файлы: \(error.localizedDescription)")
+        }
+    }
+
     private func buildReport() -> String {
         var lines: [String] = []
-        lines.append("=== TRACE 3.2.1 — iOS DEMO ===")
-        lines.append("Статус: НАЙДЕНЫ СОВПАДЕНИЯ (\(visibleFindings.count))")
-        lines.append("Файлов проверено: 742")
-        lines.append("Папок проверено: 31")
+        lines.append("=== TRACE 3.2.1 — iOS ===")
+        if visibleFindings.isEmpty {
+            lines.append("Статус: ЧИСТО")
+        } else {
+            lines.append("Статус: НАЙДЕНЫ СОВПАДЕНИЯ (\(visibleFindings.count))")
+        }
+        lines.append("Файлов проверено: \(filesScanned)")
+        lines.append("Папок проверено: \(dirsScanned)")
         lines.append("Ошибок доступа: 0")
         lines.append("Показаны слабые совпадения: \(showWeak ? "да" : "нет")")
         if hiddenWeakCount > 0 {
@@ -1341,7 +1613,7 @@ struct ContentView: View {
             lines.append("")
         }
 
-        lines.append("Демо: реальный скан памяти и пакетов доступен в Android-сборке.")
+        lines.append("iOS: проверяются выбранные файлы и папка TRACE Demo; системные пакеты и данные других приложений недоступны.")
         return lines.joined(separator: "\n")
     }
 
@@ -1368,6 +1640,521 @@ struct ContentView: View {
                 }
             }
         }
+    }
+}
+
+private struct ScanOptions {
+    let includeDeleted: Bool
+    let useCache: Bool
+    let browserHistory: Bool
+    let windowsArtifacts: Bool
+    let allExtensions: Bool
+}
+
+private final class ScanControl {
+    private let lock = NSLock()
+    private var paused = false
+    private var cancelled = false
+
+    func setPaused(_ value: Bool) {
+        lock.lock()
+        paused = value
+        lock.unlock()
+    }
+
+    var isPaused: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return paused
+    }
+
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        lock.unlock()
+    }
+
+    var isCancelled: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return cancelled
+    }
+
+    func waitIfPaused() {
+        while isPaused && !isCancelled {
+            Thread.sleep(forTimeInterval: 0.08)
+        }
+    }
+}
+
+private struct RealScanOutcome {
+    let findings: [Finding]
+    let filesScanned: Int
+    let dirsScanned: Int
+    let errors: Int
+    let elapsed: TimeInterval
+    let rootLabel: String
+}
+
+private enum IOSScanner {
+    private static let strongThreshold = 50
+    private static let weakThreshold = 20
+    private static let maxPEBytes = 4 * 1024 * 1024
+    private static let maxTextBytes = 256 * 1024
+    private static let maxOtherBytes = 128 * 1024
+
+    private struct Family {
+        let name: String
+        let tokens: [String]
+        let nameScore: Int
+        let contentScore: Int
+    }
+
+    private static let families: [Family] = [
+        Family(name: "Xeno", tokens: ["xeno"], nameScore: 45, contentScore: 30),
+        Family(name: "Solara", tokens: ["solara"], nameScore: 45, contentScore: 30),
+        Family(name: "Wave", tokens: ["wave"], nameScore: 30, contentScore: 10),
+        Family(name: "Swift", tokens: ["swift"], nameScore: 30, contentScore: 10),
+        Family(name: "Delta", tokens: ["delta"], nameScore: 45, contentScore: 30),
+        Family(name: "Matcha", tokens: ["matcha"], nameScore: 40, contentScore: 30),
+        Family(name: "Summit X", tokens: ["summit x", "summitx", "summit-x", "summit"], nameScore: 40, contentScore: 30),
+        Family(name: "Fluxus", tokens: ["fluxus"], nameScore: 45, contentScore: 30),
+        Family(name: "JJSploit", tokens: ["jjsploit", "jj sploit"], nameScore: 45, contentScore: 30),
+        Family(name: "KRNL", tokens: ["krnl"], nameScore: 45, contentScore: 30),
+        Family(name: "Synapse", tokens: ["synapse"], nameScore: 45, contentScore: 30),
+        Family(name: "Arceus", tokens: ["arceus"], nameScore: 45, contentScore: 30),
+        Family(name: "Codex", tokens: ["codex"], nameScore: 40, contentScore: 30),
+        Family(name: "Hydrogen", tokens: ["hydrogen"], nameScore: 40, contentScore: 30),
+        Family(name: "Vegax", tokens: ["vegax"], nameScore: 35, contentScore: 25),
+        Family(name: "Trigon", tokens: ["trigon"], nameScore: 35, contentScore: 25),
+        Family(name: "Evon", tokens: ["evon"], nameScore: 35, contentScore: 25)
+    ]
+
+    private static let nameTokens: [(String, Int)] = [
+        ("script", 20),
+        (".lua", 25),
+        (".luau", 25),
+        (".apk", 20),
+        ("autoexec", 30),
+        ("workspace", 30)
+    ]
+
+    private static let textTokens: [(String, Int)] = [
+        ("loadstring", 18),
+        ("getgenv", 16),
+        ("hookfunction", 16),
+        ("getrawmetatable", 16),
+        ("setreadonly", 12),
+        ("firetouchinterest", 12),
+        ("queue_on_teleport", 12),
+        ("setclipboard", 10),
+        ("autoexec", 10),
+        ("workspace", 8),
+        ("executor", 12),
+        ("injector", 12),
+        ("exploit", 10),
+        ("script", 5)
+    ]
+
+    private static let peTokens: [(String, Int)] = [
+        ("writeprocessmemory", 20),
+        ("readprocessmemory", 12),
+        ("virtualallocex", 16),
+        ("createremotethread", 20),
+        ("openprocess", 6),
+        ("ntreadvirtualmemory", 12),
+        ("ntwritevirtualmemory", 20),
+        ("ntcreatethreadex", 18),
+        ("ntallocatevirtualmemory", 10),
+        ("queueuserapc", 16),
+        ("setwindowshookexa", 14),
+        ("setwindowshookexw", 14),
+        ("ldrloaddll", 12),
+        ("rtlcreateuserthread", 16),
+        ("lual_loadbuffer", 20),
+        ("lual_newstate", 14),
+        ("lua_pcall", 10),
+        ("lual_loadstring", 18),
+        ("lual_loadfile", 12)
+    ]
+
+    private static let windowsNames: Set<String> = [
+        "usrclass.dat",
+        "ntuser.dat",
+        "desktop.ini"
+    ]
+
+    static func scan(
+        roots: [URL],
+        options: ScanOptions,
+        control: ScanControl,
+        progress: @escaping (Int, String) -> Void
+    ) -> RealScanOutcome {
+        let started = Date()
+        let fm = FileManager.default
+        var findings: [Finding] = []
+        var files = 0
+        var dirs = 0
+        var errors = 0
+        var secured: [URL] = []
+
+        for root in roots {
+            if root.startAccessingSecurityScopedResource() {
+                secured.append(root)
+            }
+        }
+        defer {
+            for root in secured {
+                root.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isRegularFileKey, .fileSizeKey, .nameKey]
+        let keySet = Set(keys)
+        var lastProgress = Date.distantPast
+
+        func report(_ path: String, force: Bool = false) {
+            let now = Date()
+            if force || now.timeIntervalSince(lastProgress) > 0.15 {
+                lastProgress = now
+                progress(files, path)
+            }
+        }
+
+        for root in roots {
+            if control.isCancelled { break }
+            guard fm.fileExists(atPath: root.path) else {
+                errors += 1
+                continue
+            }
+
+            let values = try? root.resourceValues(forKeys: keySet)
+            if values?.isDirectory == true {
+                guard let enumerator = fm.enumerator(
+                    at: root,
+                    includingPropertiesForKeys: keys,
+                    options: []
+                ) else {
+                    errors += 1
+                    continue
+                }
+
+                for case let url as URL in enumerator {
+                    if control.isCancelled { break }
+                    control.waitIfPaused()
+                    if control.isCancelled { break }
+
+                    let itemValues = try? url.resourceValues(forKeys: keySet)
+                    if itemValues?.isDirectory == true {
+                        dirs += 1
+                        if let finding = analyzeDirectory(url: url, options: options) {
+                            findings.append(finding)
+                        }
+                        report(url.path)
+                    } else if itemValues?.isRegularFile == true {
+                        files += 1
+                        if let finding = analyzeFile(url: url, options: options) {
+                            findings.append(finding)
+                        }
+                        report(url.path)
+                    }
+                }
+            } else if values?.isRegularFile == true {
+                files += 1
+                if let finding = analyzeFile(url: url, options: options) {
+                    findings.append(finding)
+                }
+                report(root.path, force: true)
+            } else {
+                errors += 1
+            }
+        }
+
+        let elapsed = max(Date().timeIntervalSince(started), 0.01)
+        report(files > 0 ? "Готово" : "Файлы не найдены", force: true)
+
+        let sorted = findings.sorted { lhs, rhs in
+            if lhs.score == rhs.score {
+                return lhs.path.localizedCaseInsensitiveCompare(rhs.path) == .orderedAscending
+            }
+            return lhs.score > rhs.score
+        }
+        let rootLabel = roots.count == 1
+            ? roots[0].lastPathComponent
+            : "\(roots.count) источник(ов)"
+
+        return RealScanOutcome(
+            findings: sorted,
+            filesScanned: files,
+            dirsScanned: dirs,
+            errors: errors,
+            elapsed: elapsed,
+            rootLabel: rootLabel
+        )
+    }
+
+    private static func analyzeDirectory(url: URL, options: ScanOptions) -> Finding? {
+        let lowerPath = url.path.lowercased()
+        if !options.includeDeleted && isDeletedPath(lowerPath) {
+            return nil
+        }
+
+        let name = url.lastPathComponent
+        let evidence = nameEvidence(name, isDirectory: true)
+        var score = evidence.score
+        var reasons = evidence.reasons
+        var family = evidence.family
+
+        if options.includeDeleted && isDeletedPath(lowerPath) {
+            score += 15
+            reasons.append("Корзина: удалённые файлы")
+        }
+        if options.useCache && (lowerPath.contains("/cache/") || lowerPath.contains("/.cache/")) {
+            score += 8
+            reasons.append("Кэш")
+        }
+        if options.browserHistory && name.lowercased().contains("browser") {
+            score += 10
+            reasons.append("Браузерные данные")
+        }
+        if options.windowsArtifacts && name.lowercased() == "shellbags" {
+            score += 35
+            reasons.append("Windows ShellBags")
+        }
+
+        let clamped = min(100, score)
+        if clamped < weakThreshold { return nil }
+
+        return Finding(
+            path: url.path,
+            label: nil,
+            score: clamped,
+            category: family ?? "Папка",
+            weak: clamped < strongThreshold,
+            isPackage: false,
+            reasons: unique(reasons)
+        )
+    }
+
+    private static func analyzeFile(url: URL, options: ScanOptions) -> Finding? {
+        let name = url.lastPathComponent
+        let ext = url.pathExtension.lowercased()
+        let lowerName = name.lowercased()
+        let lowerPath = url.path.lowercased()
+
+        if !options.includeDeleted && isDeletedPath(lowerPath) {
+            return nil
+        }
+
+        let nameEvidence = nameEvidence(name, isDirectory: false)
+        var score = nameEvidence.score
+        var reasons = nameEvidence.reasons
+        var family = nameEvidence.family
+
+        if ext == "exe" || ext == "dll" {
+            if let data = readPrefix(url: url, limit: maxPEBytes) {
+                let binary = analyzeBinary(data)
+                score += binary.score
+                reasons.append(contentsOf: binary.reasons)
+                if family == nil { family = binary.family }
+            }
+        } else if ext == "lua" || ext == "luau" || ext == "json" {
+            if let data = readPrefix(url: url, limit: maxTextBytes),
+               let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) {
+                let content = analyzeText(text)
+                score += content.score
+                reasons.append(contentsOf: content.reasons)
+                if family == nil { family = content.family }
+            }
+        } else if options.allExtensions {
+            if let data = readPrefix(url: url, limit: maxOtherBytes),
+               let text = String(data: data, encoding: .isoLatin1) {
+                let content = analyzeText(text)
+                score += min(40, content.score / 2)
+                reasons.append(contentsOf: content.reasons.prefix(3))
+                if family == nil { family = content.family }
+            }
+        }
+
+        if options.windowsArtifacts && (windowsNames.contains(lowerName) || ext == "lnk") {
+            score += 55
+            reasons.append("Windows-артефакт: \(name)")
+        }
+
+        if options.browserHistory &&
+            (lowerName == "history" || lowerName == "bookmarks" ||
+             (ext == "sqlite" && lowerPath.contains("history"))) {
+            score += 35
+            reasons.append("Файл истории браузера")
+        }
+
+        if options.useCache && (lowerPath.contains("/cache/") || lowerPath.contains("/.cache/")) {
+            score += 8
+            reasons.append("Кэш")
+        }
+
+        if options.includeDeleted && isDeletedPath(lowerPath) {
+            score += 15
+            reasons.append("Корзина: удалённые файлы")
+        }
+
+        let clamped = min(100, score)
+        if clamped < weakThreshold { return nil }
+
+        let category: String
+        if let family {
+            category = family
+        } else {
+            switch ext {
+            case "exe", "dll": category = "PE-файл"
+            case "lua", "luau": category = "Lua/Luau"
+            case "json": category = "JSON-конфиг"
+            default: category = "Файл"
+            }
+        }
+
+        return Finding(
+            path: url.path,
+            label: nil,
+            score: clamped,
+            category: category,
+            weak: clamped < strongThreshold,
+            isPackage: false,
+            reasons: unique(reasons)
+        )
+    }
+
+    private static func nameEvidence(
+        _ name: String,
+        isDirectory: Bool
+    ) -> (score: Int, reasons: [String], family: String?) {
+        let lower = name.lowercased()
+        var score = 0
+        var reasons: [String] = []
+        var family: String?
+
+        for item in families {
+            if item.tokens.contains(where: { lower.contains($0) }) {
+                score += isDirectory ? max(1, item.nameScore - 5) : item.nameScore
+                reasons.append("Имя: \(item.name)")
+                if family == nil { family = item.name }
+            }
+        }
+
+        for token in nameTokens {
+            if lower.contains(token.0) {
+                score += isDirectory ? max(1, token.1 - 5) : token.1
+                reasons.append("Имя: \(token.0)")
+            }
+        }
+
+        if lower.contains("executor") || lower.contains("injector") || lower.contains("exploit") {
+            score += 20
+            reasons.append("Имя: executor/injector/exploit")
+        }
+
+        return (score, unique(reasons), family)
+    }
+
+    private static func analyzeText(
+        _ text: String
+    ) -> (score: Int, reasons: [String], family: String?) {
+        let lower = text.lowercased()
+        var score = 0
+        var reasons: [String] = []
+        var family: String?
+
+        for item in families {
+            if item.tokens.contains(where: { lower.contains($0) }) {
+                score += item.contentScore
+                reasons.append("Содержимое: \(item.name)")
+                if family == nil { family = item.name }
+            }
+        }
+
+        var apiScore = 0
+        for token in textTokens {
+            if lower.contains(token.0) && apiScore < 48 {
+                apiScore += token.1
+                reasons.append("API/ключ: \(token.0)")
+            }
+        }
+        score += min(apiScore, 48)
+
+        if lower.contains("executor") || lower.contains("injector") || lower.contains("exploit") {
+            score += 10
+            reasons.append("Упоминание executor/injector/exploit")
+        }
+
+        return (score, unique(reasons), family)
+    }
+
+    private static func analyzeBinary(
+        _ data: Data
+    ) -> (score: Int, reasons: [String], family: String?) {
+        guard let ascii = String(data: data, encoding: .isoLatin1) else {
+            return (0, [], nil)
+        }
+        let lower = ascii.lowercased()
+        var score = 0
+        var reasons: [String] = []
+        var family: String?
+
+        if data.count >= 64, data[0] == 0x4D, data[1] == 0x5A {
+            score += 4
+            reasons.append("PE-структура MZ")
+            let peOffset = Int(readUInt32(data, at: 0x3C))
+            if peOffset > 0, peOffset + 4 <= data.count,
+               data[peOffset] == 0x50, data[peOffset + 1] == 0x45 {
+                score += 4
+                reasons.append("PE-заголовок")
+            }
+        }
+
+        for item in families {
+            if item.tokens.contains(where: { lower.contains($0) }) {
+                score += item.contentScore
+                reasons.append("Бинарный паттерн: \(item.name)")
+                if family == nil { family = item.name }
+            }
+        }
+
+        var apiScore = 0
+        for token in peTokens {
+            if lower.contains(token.0) && apiScore < 30 {
+                apiScore += token.1
+                reasons.append("PE-импорт: \(token.0)")
+            }
+        }
+        score += min(apiScore, 30)
+
+        return (score, unique(reasons), family)
+    }
+
+    private static func isDeletedPath(_ lowerPath: String) -> Bool {
+        lowerPath.contains("/.trash") ||
+            lowerPath.contains("/$recycle.bin") ||
+            lowerPath.contains("/trash/")
+    }
+
+    private static func readPrefix(url: URL, limit: Int) -> Data? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        return try? handle.read(upToCount: limit)
+    }
+
+    private static func readUInt32(_ data: Data, at offset: Int) -> UInt32 {
+        guard offset >= 0, offset + 4 <= data.count else { return 0 }
+        var value: UInt32 = 0
+        for index in 0..<4 {
+            value |= UInt32(data[offset + index]) << UInt32(index * 8)
+        }
+        return value
+    }
+
+    private static func unique(_ values: [String]) -> [String] {
+        var seen = Set<String>()
+        return values.filter { seen.insert($0).inserted }
     }
 }
 
