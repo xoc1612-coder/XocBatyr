@@ -206,8 +206,7 @@ struct ContentView: View {
     @State private var windowsArtifacts = false
     @State private var allExtensions = false
     @State private var scanSource: ScanSource = .files
-    @State private var showFolderImporter = false
-    @State private var showFileImporter = false
+    @StateObject private var pickerHost = DocumentPickerHost()
     @State private var selectedURLs: [URL] = []
     @State private var selectedLabel = ""
     @State private var realFindings: [Finding]?
@@ -243,20 +242,6 @@ struct ContentView: View {
             }
         }
         .preferredColorScheme(.dark)
-        .fileImporter(
-            isPresented: $showFolderImporter,
-            allowedContentTypes: [.folder],
-            allowsMultipleSelection: false
-        ) { result in
-            handleImport(result)
-        }
-        .fileImporter(
-            isPresented: $showFileImporter,
-            allowedContentTypes: [.item],
-            allowsMultipleSelection: true
-        ) { result in
-            handleImport(result)
-        }
     }
 
     // MARK: - Navigation
@@ -466,12 +451,12 @@ struct ContentView: View {
 
             HStack(spacing: 8) {
                 Button("Выбрать папку") {
-                    showFolderImporter = true
+                    openImporter(folder: true)
                 }
                 .buttonStyle(OutlineButtonStyle())
 
                 Button("Выбрать файлы") {
-                    showFileImporter = true
+                    openImporter(folder: false)
                 }
                 .buttonStyle(OutlineButtonStyle())
             }
@@ -1547,31 +1532,33 @@ struct ContentView: View {
         }
     }
 
-    private func handleImport(_ result: Result<[URL], Error>) {
-        switch result {
-        case .success(let urls):
-            guard !urls.isEmpty else { return }
-            selectedURLs = urls
-            if urls.count == 1 {
-                selectedLabel = urls[0].lastPathComponent
-            } else {
-                selectedLabel = "\(urls.count) файлов/папок"
-            }
-            scanSource = .files
-            realFindings = []
-            if heroState != .scanning {
-                heroState = .ready
-                progress = 0
-                filesScanned = 0
-                dirsScanned = 0
-                elapsed = 0
-                speed = 0
-                currentPath = "Выбрано: \(selectedLabel)"
-            }
-            showToast("Выбрано: \(selectedLabel)")
-        case .failure(let error):
-            showToast("Не удалось выбрать файлы: \(error.localizedDescription)")
+    private func openImporter(folder: Bool) {
+        pickerHost.onPick = { urls in
+            applySelection(urls)
         }
+        pickerHost.present(folder: folder)
+    }
+
+    private func applySelection(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        selectedURLs = urls
+        if urls.count == 1 {
+            selectedLabel = urls[0].lastPathComponent
+        } else {
+            selectedLabel = "\(urls.count) файлов/папок"
+        }
+        scanSource = .files
+        realFindings = []
+        if heroState != .scanning {
+            heroState = .ready
+            progress = 0
+            filesScanned = 0
+            dirsScanned = 0
+            elapsed = 0
+            speed = 0
+            currentPath = "Выбрано: \(selectedLabel)"
+        }
+        showToast("Выбрано: \(selectedLabel)")
     }
 
     private func buildReport() -> String {
@@ -1687,6 +1674,42 @@ private final class ScanControl {
         while isPaused && !isCancelled {
             Thread.sleep(forTimeInterval: 0.08)
         }
+    }
+}
+
+private final class DocumentPickerHost: NSObject, ObservableObject, UIDocumentPickerDelegate {
+    var onPick: (([URL]) -> Void)?
+
+    func present(folder: Bool) {
+        let controller: UIDocumentPickerViewController
+        if folder {
+            controller = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
+            controller.allowsMultipleSelection = false
+        } else {
+            controller = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: false)
+            controller.allowsMultipleSelection = true
+        }
+        controller.delegate = self
+        controller.shouldShowFileExtensions = true
+        guard let top = Self.topViewController() else { return }
+        top.present(controller, animated: true)
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        onPick?(urls)
+    }
+
+    private static func topViewController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes
+        let active = scenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene
+        let fallback = scenes.compactMap { $0 as? UIWindowScene }.first
+        guard let scene = active ?? fallback else { return nil }
+        let window = scene.windows.first(where: { $0.isKeyWindow }) ?? scene.windows.first
+        var top = window?.rootViewController
+        while let presented = top?.presentedViewController {
+            top = presented
+        }
+        return top
     }
 }
 
