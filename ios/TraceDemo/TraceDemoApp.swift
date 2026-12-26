@@ -335,7 +335,7 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, minHeight: 50)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableButtonStyle())
     }
 
     // MARK: - Scanner screen
@@ -405,7 +405,7 @@ struct ContentView: View {
                 .background(colorAccent)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressableButtonStyle())
             .disabled(heroState == .scanning)
             .opacity(heroState == .scanning ? 0.6 : 1)
         }
@@ -544,7 +544,7 @@ struct ContentView: View {
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .opacity(selected ? 1 : 0.78)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableButtonStyle())
     }
 
     private var weakToggleRow: some View {
@@ -563,6 +563,7 @@ struct ContentView: View {
             Toggle("", isOn: $showWeak)
                 .labelsHidden()
                 .tint(colorAccent)
+                .accessibilityLabel("Показать слабые совпадения")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
@@ -602,13 +603,13 @@ struct ContentView: View {
                 .font(.system(size: 12, weight: .bold))
                 .foregroundColor(colorAccent)
                 .padding(.horizontal, 11)
-                .frame(minHeight: 40)
+                .frame(minHeight: 44)
                 .background(Color.clear)
                 .overlay(
                     RoundedRectangle(cornerRadius: 9)
                         .stroke(colorBorder, lineWidth: 1)
                 )
-                .buttonStyle(.plain)
+                .buttonStyle(PressableButtonStyle())
             }
         }
         .padding(.horizontal, 14)
@@ -674,7 +675,7 @@ struct ContentView: View {
                         .background(colorAccent)
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressableButtonStyle())
                     .padding(.top, 2)
                 } else if heroState == .scanning {
                     emptyState(
@@ -1137,12 +1138,21 @@ struct ContentView: View {
     }
 }
 
+private struct PressableButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.975 : 1)
+            .opacity(configuration.isPressed ? 0.82 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
 private struct OutlineButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 13, weight: .bold))
             .foregroundColor(colorAccent)
-            .frame(maxWidth: .infinity, minHeight: 46)
+            .frame(maxWidth: .infinity, minHeight: 48)
             .background(colorCard)
             .overlay(
                 RoundedRectangle(cornerRadius: 12)

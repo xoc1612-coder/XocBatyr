@@ -16,6 +16,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -296,6 +297,8 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             minimumHeight = dp(56)
             setPadding(dp(4), dp(6), dp(4), dp(6))
+            contentDescription = label
+            isFocusable = true
             setOnClickListener { selectTab(index) }
         }
 
@@ -334,11 +337,13 @@ class MainActivity : Activity() {
             tab.icon.setTextColor(color)
             tab.label.setTextColor(color)
             tab.container.alpha = if (selected) 1f else 0.82f
-            tab.container.background = if (selected) {
-                roundedBg(CARD_BG_ALT, 10, 1, Color.parseColor("#325344"))
-            } else {
-                null
-            }
+            tab.container.background = rippleBg(
+                if (selected) {
+                    roundedBg(CARD_BG_ALT, 10, 1, Color.parseColor("#325344"))
+                } else {
+                    roundedBg(Color.TRANSPARENT, 10)
+                }
+            )
         }
     }
 
@@ -454,7 +459,10 @@ class MainActivity : Activity() {
             textSize = 14f
             setTextColor(ACCENT_DARK)
             typeface = Typeface.DEFAULT_BOLD
-            background = roundedBg(ACCENT, 12)
+            background = rippleBg(
+                roundedBg(ACCENT, 12),
+                Color.parseColor("#330B1511")
+            )
             setPadding(dp(14), dp(1), dp(14), dp(1))
             minimumHeight = dp(48)
             stateListAnimator = null
@@ -569,11 +577,15 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(58)
             setPadding(dp(12), dp(9), dp(12), dp(9))
-            background = if (selected) {
-                roundedBg(Color.parseColor("#1B3025"), 12, 1, Color.parseColor("#7FC77A"))
-            } else {
-                roundedBg(CARD_BG, 12, 1, BORDER)
-            }
+            contentDescription = "$title. $subtitle"
+            isFocusable = true
+            background = rippleBg(
+                if (selected) {
+                    roundedBg(Color.parseColor("#1B3025"), 12, 1, Color.parseColor("#7FC77A"))
+                } else {
+                    roundedBg(CARD_BG, 12, 1, BORDER)
+                }
+            )
             alpha = if (selected) 1f else 0.78f
             setOnClickListener {
                 if (!selected) {
@@ -663,6 +675,7 @@ class MainActivity : Activity() {
 
         val toggle = Switch(this).apply {
             isChecked = showWeakMatches
+            contentDescription = "Показать слабые совпадения"
             thumbTintList = ColorStateList(
                 arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
                 intArrayOf(ACCENT, MUTED)
@@ -748,16 +761,16 @@ class MainActivity : Activity() {
             textSize = 12f
             setTextColor(ACCENT)
             typeface = Typeface.DEFAULT_BOLD
-            background = roundedBg(Color.TRANSPARENT, 9, 1, BORDER)
+            background = rippleBg(roundedBg(Color.TRANSPARENT, 9, 1, BORDER))
             setPadding(dp(12), dp(1), dp(12), dp(1))
-            minimumHeight = dp(40)
+            minimumHeight = dp(48)
             stateListAnimator = null
             visibility = View.GONE
             setOnClickListener { selectTab(1) }
         }
         cardView.addView(
             openReportButton,
-            LinearLayout.LayoutParams(WRAP_CONTENT, dp(40))
+            LinearLayout.LayoutParams(WRAP_CONTENT, dp(48))
         )
         return cardView
     }
@@ -810,7 +823,10 @@ class MainActivity : Activity() {
             textSize = 14f
             setTextColor(ACCENT_DARK)
             typeface = Typeface.DEFAULT_BOLD
-            background = roundedBg(ACCENT, 12)
+            background = rippleBg(
+                roundedBg(ACCENT, 12),
+                Color.parseColor("#330B1511")
+            )
             setPadding(dp(14), dp(1), dp(14), dp(1))
             minimumHeight = dp(48)
             stateListAnimator = null
@@ -1635,6 +1651,13 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(bottom) }
         )
+    }
+
+    private fun rippleBg(
+        content: GradientDrawable,
+        rippleColor: Int = Color.parseColor("#33FFFFFF")
+    ): RippleDrawable {
+        return RippleDrawable(ColorStateList.valueOf(rippleColor), content, null)
     }
 
     private fun roundedBg(
