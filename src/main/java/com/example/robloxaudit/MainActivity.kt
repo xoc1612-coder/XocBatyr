@@ -973,7 +973,7 @@ class MainActivity : Activity() {
             buildInfoCard(
                 "⚠",
                 "Ограничения Android",
-                "История браузеров и реестр Windows напрямую недоступны без root. Обходные пути: общая память, корзины .Trash/$RECYCLE.BIN, Windows-файлы на SD/USB и установленные пакеты; для полного ShellBags нужен отдельный парсер."
+                "История браузеров и реестр Windows напрямую недоступны без root. Обходные пути: общая память, корзины .Trash/\$RECYCLE.BIN, Windows-файлы на SD/USB и установленные пакеты; для полного ShellBags нужен отдельный парсер."
             ),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                 bottomMargin = dp(12)

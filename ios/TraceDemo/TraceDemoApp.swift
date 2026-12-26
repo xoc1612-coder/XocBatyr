@@ -847,10 +847,9 @@ struct ContentView: View {
             HStack(alignment: .top, spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
-                        Text(finding.category)
+                        Text(finding.category.uppercased())
                             .font(.system(size: 10, weight: .bold))
                             .foregroundColor(colorAccent)
-                            .textCase(.uppercase)
                             .tracking(0.5)
                         if finding.weak {
                             Text("СЛАБОЕ")
