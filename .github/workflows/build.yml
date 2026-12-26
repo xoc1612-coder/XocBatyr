@@ -1,0 +1,276 @@
+name: Build TRACE APK + IPA
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+
+      - name: Prepare simulator project
+        run: |
+          mkdir -p app/src/main/java/com/example/tracesim app/src/main/assets app/src/main/res/values app/classes app/dex
+          if [ -f trace.html ]; then
+            cp trace.html app/src/main/assets/trace.html
+            echo "Using full trace.html"
+          else
+            cat > app/src/main/assets/trace.html <<'TRACE_HTML'
+          <!doctype html>
+          <html lang="ru">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+          <title>TRACE Simulator</title>
+          <style>
+          *{box-sizing:border-box}body{margin:0;background:#0B1411;color:#E7F2EC;font-family:system-ui,sans-serif}.wrap{max-width:760px;margin:0 auto;padding:18px}.brand{display:flex;align-items:center;gap:9px;margin-bottom:18px}.logo{width:36px;height:36px;border-radius:8px;background:#B7E3A6;color:#0B1511;display:grid;place-items:center;font-weight:800}.sub{font-size:8px;color:#8AA196;letter-spacing:2px}.card{background:#13211B;border:1px solid #243A30;border-radius:12px;padding:16px;margin-bottom:12px}.badge{color:#B7E3A6;font-size:11px;font-weight:700}.h{font-size:26px;font-weight:800;margin:6px 0}.muted{color:#8AA196;font-size:12px;line-height:1.45}.btn{margin-top:12px;border:0;border-radius:9px;background:#B7E3A6;color:#0B1511;font-weight:800;padding:10px 14px}.bar{height:4px;background:#243A30;border-radius:9px;overflow:hidden;margin-top:12px}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#6FA77B,#B7E3A6);transition:width .15s}.row{display:flex;justify-content:space-between;gap:8px;color:#8AA196;font-size:12px;margin-top:8px}.rep{height:220px;overflow:auto;white-space:pre-wrap;background:#0B1410;border:1px solid #243A30;border-radius:8px;padding:10px;font:11px/1.5 monospace;color:#8AA196}.rep.bad{color:#E06B6B}label{display:flex;gap:8px;align-items:center;color:#8AA196;font-size:12px;margin:8px 0}pre{margin:0}
+          </style>
+          </head>
+          <body>
+          <div class="wrap">
+          <div class="brand"><div class="logo">//</div><div><b>TRACE</b><div class="sub">ROBLOX SCANNER</div></div></div>
+          <div class="card"><div class="badge" id="badge">● ОЖИДАНИЕ</div><div class="h" id="title">Готов к проверке</div><div class="muted" id="desc">Демо-проверка: PE, Lua/Luau, JSON, эвристики и оценка достоверности.</div><button class="btn" id="btn">▶ Начать проверку</button><div class="bar"><i id="fill"></i></div><div class="row"><span id="stage">Ожидание запуска</span><span id="pct">0%</span></div></div>
+          <div class="card"><label><input type="checkbox" id="weak"> Показать слабые совпадения</label><div class="muted" id="last">Проверок пока нет</div></div>
+          <div class="card"><div class="h" style="font-size:17px">Отчёт</div><pre class="rep" id="rep">Отчёт появится здесь.</pre><button class="btn" id="copy" disabled>Скопировать отчёт</button></div>
+          </div>
+          <script>
+          var state={running:false,done:false,weak:false,p:0,t:0,timer:null};
+          var findings=[{k:"file",p:"Download/Delta/DeltaExecutor.exe",s:92,c:"Delta",w:false,r:["Имя: Delta","PE32+, секций: 6, импортов: 84","API: WriteProcessMemory, CreateRemoteThread","Бинарный паттерн: Delta"]},{k:"file",p:"Download/workspace/autoexec.lua",s:84,c:"Lua",w:false,r:["Имя: autoexec","Имя: .lua","Lua: getgenv","Lua: hookfunction"]},{k:"package",p:"com.roblox.client.mod | Roblox Mod",s:86,c:"Пакет",w:false,r:["Roblox-клон: пакет не com.roblox.client"]},{k:"file",p:"Download/tools/workspace",s:30,c:"Папка",w:true,r:["Имя: workspace"]},{k:"file",p:"Download/wave-notes.txt",s:28,c:"Файл",w:true,r:["Имя: wave"]}];
+          var $=function(id){return document.getElementById(id)};
+          function report(){var v=findings.filter(function(f){return state.weak||!f.w});var hidden=state.weak?0:findings.filter(function(f){return f.w}).length;var a=["=== TRACE 2.3 — SIMULATOR ===","Показаны слабые совпадения: "+(state.weak?"да":"нет"),""];if(v.length){a.push("Статус: НАЙДЕНЫ СОВПАДЕНИЯ ("+v.length+")");if(hidden)a.push("Слабых скрыто: "+hidden);a.push("");v.forEach(function(f){a.push(f.p+"  ["+f.s+"/100]  "+f.c);f.r.forEach(function(x){a.push("  • "+x)})})}else{a.push("Статус: ЧИСТО")}return a.join("\n")}
+          function render(){var text=report();$("rep").textContent=text;$("rep").className="rep"+(state.done?" bad":"");$("copy").disabled=!state.done;if(state.done){$("badge").textContent="● НАЙДЕНО";$("title").textContent="Найдены совпадения";$("desc").textContent="Проверь отчёт ниже: оценки достоверности и признаки.";$("last").textContent="Найдено: "+findings.filter(function(f){return state.weak||!f.w}).length;}}
+          function start(){if(state.running)return;state.running=true;state.done=false;state.p=0;$("btn").disabled=true;$("btn").textContent="Проверка…";$("badge").textContent="● ПРОВЕРКА";$("title").textContent="Идёт проверка";$("rep").textContent="Идёт сканирование…";$("copy").disabled=true;var began=Date.now();state.timer=setInterval(function(){var el=(Date.now()-began)/1000;state.t=el;state.p=Math.min(100,state.p+1.5+Math.random());$("fill").style.width=state.p+"%";$("pct").textContent=Math.floor(state.p)+"%";$("stage").textContent=state.p<45?"Анализ PE и Lua/Luau/JSON":"Сканирование памяти";if(state.p>=100){clearInterval(state.timer);state.running=false;state.done=true;$("btn").disabled=false;$("btn").textContent="▶ Начать проверку";$("stage").textContent="Завершено: "+Math.round(el*10)/10+" с";render()}},70)}
+          $("btn").addEventListener("click",start);$("weak").addEventListener("change",function(){state.weak=this.checked;if(state.done)render()});$("copy").addEventListener("click",function(){var t=report();if(navigator.clipboard){navigator.clipboard.writeText(t).catch(function(){})}else{var a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();document.execCommand("copy");a.remove()}});
+          </script>
+          </body>
+          </html>
+          TRACE_HTML
+          fi
+
+          cat > app/src/main/AndroidManifest.xml <<'MANIFEST'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.tracesim">
+              <application
+                  android:allowBackup="false"
+                  android:label="@string/app_name"
+                  android:supportsRtl="true"
+                  android:theme="@android:style/Theme.Material.NoActionBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:configChanges="orientation|screenSize|keyboardHidden"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          MANIFEST
+
+          cat > app/src/main/res/values/strings.xml <<'STRINGS'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">TRACE Simulator</string>
+          </resources>
+          STRINGS
+
+          cat > app/src/main/java/com/example/tracesim/MainActivity.java <<'JAVA'
+          package com.example.tracesim;
+
+          import android.app.Activity;
+          import android.graphics.Color;
+          import android.os.Bundle;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+
+          public class MainActivity extends Activity {
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  getWindow().setStatusBarColor(Color.parseColor("#09110E"));
+                  getWindow().setNavigationBarColor(Color.parseColor("#09110E"));
+
+                  WebView web = new WebView(this);
+                  web.setBackgroundColor(Color.parseColor("#0B1411"));
+
+                  WebSettings settings = web.getSettings();
+                  settings.setJavaScriptEnabled(true);
+                  settings.setDomStorageEnabled(true);
+                  settings.setAllowFileAccess(true);
+                  settings.setAllowContentAccess(true);
+                  settings.setMediaPlaybackRequiresUserGesture(false);
+
+                  web.setWebViewClient(new WebViewClient());
+                  web.loadUrl("file:///android_asset/trace.html");
+                  setContentView(web);
+              }
+          }
+          JAVA
+
+      - name: Build simulator APK
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BT="$SDK/build-tools/35.0.0"
+          AJ="$SDK/platforms/android-35/android.jar"
+
+          javac -source 8 -target 8 -Xlint:-options \
+            -classpath "$AJ" \
+            -d app/classes \
+            $(find app/src/main/java -name '*.java')
+
+          "$BT/d8" --min-api 23 --lib "$AJ" --output app/dex \
+            $(find app/classes -name '*.class')
+
+          "$BT/aapt2" compile --dir app/src/main/res -o app/res.zip
+
+          "$BT/aapt2" link \
+            -o app/unsigned.apk \
+            -I "$AJ" \
+            --manifest app/src/main/AndroidManifest.xml \
+            -A app/src/main/assets \
+            --min-sdk-version 23 \
+            --target-sdk-version 34 \
+            --version-code 23 \
+            --version-name "2.3" \
+            app/res.zip
+
+          (cd app/dex && zip -q -j ../unsigned.apk classes.dex)
+
+          "$BT/zipalign" -f 4 app/unsigned.apk app/aligned.apk
+
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+          "$BT/apksigner" sign \
+            --ks "$HOME/.android/debug.keystore" \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --ks-key-alias androiddebugkey \
+            --out TraceSimulator.apk \
+            app/aligned.apk
+
+          "$BT/apksigner" verify --verbose TraceSimulator.apk
+          ls -lh TraceSimulator.apk
+
+      - name: Upload simulator APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TraceSimulator-apk
+          path: TraceSimulator.apk
+          if-no-files-found: error
+
+
+  real-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Ensure debug keystore
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Build real Android APK
+        run: gradle assembleRelease --no-daemon
+
+      - name: Upload real APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RobloxAudit-real-apk
+          path: build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+
+  ios-ipa:
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build unsigned IPA
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project TraceDemo.xcodeproj \
+            -scheme TraceDemo \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/TraceDemo.app Payload/
+          zip -r ../TraceDemo-unsigned.ipa Payload
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: TraceDemo-unsigned-ipa
+          path: TraceDemo-unsigned.ipa
+          if-no-files-found: error
