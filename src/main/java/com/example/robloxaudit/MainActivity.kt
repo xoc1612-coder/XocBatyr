@@ -84,6 +84,15 @@ class MainActivity : Activity() {
     private lateinit var lastCheckSubtitle: TextView
     private lateinit var dateText: TextView
     private lateinit var weakToggle: Switch
+    private lateinit var reportWeakToggle: Switch
+    private lateinit var openReportButton: Button
+    private lateinit var scanPage: ScrollView
+    private lateinit var reportPage: ScrollView
+    private lateinit var aboutPage: ScrollView
+
+    private val tabViews = mutableListOf<TabViews>()
+    private var selectedTab = 0
+    private var syncingToggle = false
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -148,24 +157,17 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun configureResponsiveLayout() {
-        wideLayout = resources.configuration.screenWidthDp >= 600
-
-        val lp = content.layoutParams as FrameLayout.LayoutParams
-        if (wideLayout) {
-            sidebarOpen = false
-            sidebar.visibility = View.VISIBLE
-            scrim.visibility = View.GONE
-            topBar.visibility = View.GONE
-            lp.leftMargin = dp(210)
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (selectedTab != 0) {
+            selectTab(0)
         } else {
-            sidebarOpen = false
-            sidebar.visibility = View.GONE
-            scrim.visibility = View.GONE
-            topBar.visibility = View.VISIBLE
-            lp.leftMargin = 0
+            super.onBackPressed()
         }
-        content.layoutParams = lp
+    }
+
+    private fun configureResponsiveLayout() {
+        // Phone-first bottom navigation layout is fixed for all screen sizes.
     }
 
     private fun toggleSidebar() {
@@ -183,6 +185,794 @@ class MainActivity : Activity() {
     }
 
     private fun buildUi() {
+        window.statusBarColor = SIDEBAR_BG
+        window.navigationBarColor = SIDEBAR_BG
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(CONTENT_BG)
+            layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+        }
+
+        topBar = buildTopBar()
+        root.addView(
+            topBar,
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+        )
+
+        val container = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f)
+            setBackgroundColor(CONTENT_BG)
+        }
+
+        scanPage = buildScanPage()
+        reportPage = buildReportPage()
+        aboutPage = buildAboutPage()
+        pageScroll = scanPage
+
+        container.addView(
+            scanPage,
+            FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+        )
+        container.addView(
+            reportPage,
+            FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+        )
+        container.addView(
+            aboutPage,
+            FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+        )
+        reportPage.visibility = View.GONE
+        aboutPage.visibility = View.GONE
+        root.addView(container)
+
+        root.addView(
+            buildBottomBar(),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+        )
+
+        setContentView(root)
+        selectTab(0)
+    }
+
+    private fun buildTopBar(): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(11), dp(16), dp(11))
+            setBackgroundColor(SIDEBAR_BG)
+
+            addView(
+                createBrand(true),
+                LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+            )
+
+            addView(
+                TextView(this@MainActivity).apply {
+                    text = "2.3"
+                    textSize = 10f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(ACCENT)
+                    letterSpacing = 0.08f
+                    setPadding(dp(10), dp(5), dp(10), dp(5))
+                    background = roundedBg(
+                        CARD_BG_ALT,
+                        20,
+                        1,
+                        Color.parseColor("#7FC77A")
+                    )
+                }
+            )
+        }
+    }
+
+    private fun buildBottomBar(): LinearLayout {
+        tabViews.clear()
+
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setBackgroundColor(SIDEBAR_BG)
+
+            addView(
+                buildTabItem("▣", "Сканер", 0),
+                LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+            )
+            addView(
+                buildTabItem("▤", "Отчёт", 1),
+                LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+            )
+            addView(
+                buildTabItem("ⓘ", "О сканере", 2),
+                LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+            )
+        }
+    }
+
+    private fun buildTabItem(icon: String, label: String, index: Int): LinearLayout {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            minimumHeight = dp(56)
+            setPadding(dp(4), dp(6), dp(4), dp(6))
+            setOnClickListener { selectTab(index) }
+        }
+
+        val iconView = TextView(this).apply {
+            text = icon
+            textSize = 19f
+            gravity = Gravity.CENTER
+            setTextColor(MUTED)
+        }
+        val labelView = TextView(this).apply {
+            text = label
+            textSize = 10f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(MUTED)
+            setPadding(0, dp(2), 0, 0)
+        }
+
+        container.addView(iconView)
+        container.addView(labelView)
+        tabViews.add(TabViews(container, iconView, labelView))
+        return container
+    }
+
+    private fun selectTab(index: Int) {
+        selectedTab = index
+        if (!::scanPage.isInitialized) return
+
+        scanPage.visibility = if (index == 0) View.VISIBLE else View.GONE
+        reportPage.visibility = if (index == 1) View.VISIBLE else View.GONE
+        aboutPage.visibility = if (index == 2) View.VISIBLE else View.GONE
+
+        tabViews.forEachIndexed { i, tab ->
+            val selected = i == index
+            val color = if (selected) ACCENT else MUTED
+            tab.icon.setTextColor(color)
+            tab.label.setTextColor(color)
+            tab.container.alpha = if (selected) 1f else 0.82f
+            tab.container.background = if (selected) {
+                roundedBg(CARD_BG_ALT, 10, 1, Color.parseColor("#325344"))
+            } else {
+                null
+            }
+        }
+    }
+
+    private fun buildScanPage(): ScrollView {
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(CONTENT_BG)
+        }
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(28))
+            layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+        }
+        scroll.addView(page)
+
+        page.addView(
+            screenHeader(
+                "Сканирование",
+                "Проверка следов читов Roblox на этом устройстве."
+            )
+        )
+        page.addView(newSpacer(12))
+        page.addView(
+            buildHeroCard(),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = dp(12)
+            }
+        )
+        page.addView(
+            buildStatsCard(),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = dp(14)
+            }
+        )
+        page.addView(sectionTitle("Область проверки"))
+        page.addView(
+            buildScopeList(),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = dp(12)
+            }
+        )
+        page.addView(
+            buildWeakToggleRow(primary = true),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = dp(14)
+            }
+        )
+        page.addView(sectionTitle("Последняя проверка"))
+        page.addView(
+            buildLastCheckCard(),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = dp(12)
+            }
+        )
+        return scroll
+    }
+
+    private fun buildHeroCard(): LinearLayout {
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = gradientBg(
+                CARD_BG,
+                Color.parseColor("#14261E"),
+                16,
+                BORDER
+            )
+        }
+
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val left = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+        }
+
+        heroBadge = TextView(this).apply {
+            text = "● ОЖИДАНИЕ"
+            textSize = 10f
+            setTextColor(ACCENT)
+            letterSpacing = 0.05f
+        }
+        heroTitle = TextView(this).apply {
+            text = "Готов к проверке"
+            textSize = 25f
+            setTextColor(TEXT)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(6), 0, dp(6))
+        }
+        heroDesc = TextView(this).apply {
+            text = "Поиск подозрительных программ, скриптов и архивов на устройстве."
+            textSize = 12f
+            setTextColor(MUTED)
+            setLineSpacing(0f, 1.1f)
+        }
+
+        left.addView(heroBadge)
+        left.addView(heroTitle)
+        left.addView(heroDesc)
+        top.addView(left)
+        top.addView(
+            ContourView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(88), dp(118))
+            }
+        )
+        hero.addView(top)
+
+        startButton = Button(this).apply {
+            text = "▶ Начать проверку"
+            isAllCaps = false
+            textSize = 14f
+            setTextColor(ACCENT_DARK)
+            typeface = Typeface.DEFAULT_BOLD
+            background = roundedBg(ACCENT, 12)
+            setPadding(dp(14), dp(1), dp(14), dp(1))
+            minimumHeight = dp(48)
+            stateListAnimator = null
+        }
+        hero.addView(
+            startButton,
+            LinearLayout.LayoutParams(MATCH_PARENT, dp(48)).apply {
+                topMargin = dp(14)
+            }
+        )
+        return hero
+    }
+
+    private fun buildStatsCard(): LinearLayout {
+        val stats = card(14)
+        val statsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val timeCol = statColumn("Время", "—")
+        val speedCol = statColumn("Скорость", "—")
+        val remainingCol = statColumn("Осталось", "—")
+        timeValue = timeCol.second
+        speedValue = speedCol.second
+        remainingValue = remainingCol.second
+        statsRow.addView(
+            timeCol.first,
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+        )
+        statsRow.addView(
+            speedCol.first,
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+        )
+        statsRow.addView(
+            remainingCol.first,
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+        )
+        stats.addView(statsRow)
+
+        progressBar = ProgressBar(
+            this,
+            null,
+            android.R.attr.progressBarStyleHorizontal
+        ).apply {
+            isIndeterminate = true
+            indeterminateTintList = ColorStateList.valueOf(ACCENT)
+            progressTintList = ColorStateList.valueOf(ACCENT)
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(4)).apply {
+                topMargin = dp(10)
+                bottomMargin = dp(8)
+            }
+        }
+        stats.addView(progressBar)
+
+        statusText = TextView(this).apply {
+            text = "Ожидание запуска"
+            textSize = 11f
+            setTextColor(MUTED)
+            letterSpacing = 0.03f
+        }
+        stats.addView(statusText)
+        return stats
+    }
+
+    private fun buildScopeList(): LinearLayout {
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        list.addView(
+            buildScopeRow(
+                "⚡",
+                "Быстрая",
+                "Загрузки, рабочий стол, Temp и Roblox",
+                selected = true
+            ),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            }
+        )
+        list.addView(
+            buildScopeRow(
+                "▣",
+                "Весь компьютер",
+                "Все локальные фиксированные диски",
+                selected = false
+            ),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            }
+        )
+        list.addView(
+            buildScopeRow(
+                "▯",
+                "Своя папка",
+                "Выбранный каталог и его подпапки",
+                selected = false
+            ),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+        )
+        return list
+    }
+
+    private fun buildScopeRow(
+        icon: String,
+        title: String,
+        subtitle: String,
+        selected: Boolean
+    ): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(58)
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            background = if (selected) {
+                roundedBg(Color.parseColor("#1B3025"), 12, 1, Color.parseColor("#7FC77A"))
+            } else {
+                roundedBg(CARD_BG, 12, 1, BORDER)
+            }
+            alpha = if (selected) 1f else 0.78f
+            setOnClickListener {
+                if (!selected) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "В этой сборке доступна быстрая проверка.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+
+        row.addView(
+            TextView(this).apply {
+                text = icon
+                textSize = 18f
+                gravity = Gravity.CENTER
+                setTextColor(if (selected) ACCENT else MUTED)
+                layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
+            }
+        )
+
+        val textBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+            setPadding(dp(8), 0, dp(8), 0)
+        }
+        textBox.addView(
+            TextView(this).apply {
+                text = title
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(TEXT)
+            }
+        )
+        textBox.addView(
+            TextView(this).apply {
+                text = subtitle
+                textSize = 11f
+                setTextColor(MUTED)
+                setPadding(0, dp(2), 0, 0)
+            }
+        )
+        row.addView(textBox)
+
+        row.addView(
+            TextView(this).apply {
+                text = if (selected) "✓" else "○"
+                textSize = 17f
+                setTextColor(if (selected) ACCENT else MUTED)
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(24), dp(24))
+            }
+        )
+        return row
+    }
+
+    private fun buildWeakToggleRow(primary: Boolean): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            background = roundedBg(CARD_BG, 12, 1, BORDER)
+        }
+
+        val textBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+        }
+        textBox.addView(
+            TextView(this).apply {
+                text = "Показать слабые совпадения"
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(TEXT)
+            }
+        )
+        textBox.addView(
+            TextView(this).apply {
+                text = "Находки с низкой достоверностью"
+                textSize = 10f
+                setTextColor(MUTED)
+                setPadding(0, dp(2), 0, 0)
+            }
+        )
+        row.addView(textBox)
+
+        val toggle = Switch(this).apply {
+            isChecked = showWeakMatches
+            thumbTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(ACCENT, MUTED)
+            )
+            trackTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(Color.parseColor("#365343"), BORDER)
+            )
+            setOnCheckedChangeListener { _, checked ->
+                handleWeakToggle(checked, primary)
+            }
+        }
+        if (primary) {
+            weakToggle = toggle
+        } else {
+            reportWeakToggle = toggle
+        }
+        row.addView(toggle)
+        return row
+    }
+
+    private fun handleWeakToggle(checked: Boolean, primary: Boolean) {
+        if (syncingToggle) return
+        syncingToggle = true
+        showWeakMatches = checked
+        if (primary) {
+            if (::reportWeakToggle.isInitialized && reportWeakToggle.isChecked != checked) {
+                reportWeakToggle.isChecked = checked
+            }
+        } else {
+            if (::weakToggle.isInitialized && weakToggle.isChecked != checked) {
+                weakToggle.isChecked = checked
+            }
+        }
+        syncingToggle = false
+
+        if (!scanRunning) {
+            lastResult?.let { applyResultUi(it) }
+        }
+    }
+
+    private fun buildLastCheckCard(): LinearLayout {
+        val cardView = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            background = roundedBg(CARD_BG, 14, 1, BORDER)
+        }
+
+        cardView.addView(
+            TextView(this).apply {
+                text = "◷"
+                textSize = 19f
+                setTextColor(MUTED)
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+            }
+        )
+
+        val textBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+            setPadding(dp(10), 0, dp(8), 0)
+        }
+        lastCheckTitle = TextView(this).apply {
+            text = "Проверок пока нет"
+            textSize = 13f
+            setTextColor(TEXT)
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        lastCheckSubtitle = TextView(this).apply {
+            text = "Здесь появится результат текущего сеанса."
+            textSize = 11f
+            setTextColor(MUTED)
+        }
+        textBox.addView(lastCheckTitle)
+        textBox.addView(lastCheckSubtitle)
+        cardView.addView(textBox)
+
+        openReportButton = Button(this).apply {
+            text = "Отчёт"
+            isAllCaps = false
+            textSize = 12f
+            setTextColor(ACCENT)
+            typeface = Typeface.DEFAULT_BOLD
+            background = roundedBg(Color.TRANSPARENT, 9, 1, BORDER)
+            setPadding(dp(12), dp(1), dp(12), dp(1))
+            minimumHeight = dp(40)
+            stateListAnimator = null
+            visibility = View.GONE
+            setOnClickListener { selectTab(1) }
+        }
+        cardView.addView(
+            openReportButton,
+            LinearLayout.LayoutParams(WRAP_CONTENT, dp(40))
+        )
+        return cardView
+    }
+
+    private fun buildReportPage(): ScrollView {
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(CONTENT_BG)
+        }
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(28))
+            layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+        }
+        scroll.addView(page)
+
+        page.addView(
+            screenHeader(
+                "Отчёт",
+                "Находки текущего сеанса проверки."
+            )
+        )
+        page.addView(newSpacer(12))
+        page.addView(
+            buildWeakToggleRow(primary = false),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = dp(12)
+            }
+        )
+
+        val reportCard = card(14)
+        reportText = TextView(this).apply {
+            text = "Отчёт появится после проверки."
+            textSize = 11f
+            typeface = Typeface.MONOSPACE
+            setTextColor(MUTED)
+            setLineSpacing(0f, 1.1f)
+        }
+        reportCard.addView(reportText)
+        page.addView(
+            reportCard,
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = dp(12)
+            }
+        )
+
+        copyButton = Button(this).apply {
+            text = "Скопировать отчёт"
+            isAllCaps = false
+            textSize = 14f
+            setTextColor(ACCENT_DARK)
+            typeface = Typeface.DEFAULT_BOLD
+            background = roundedBg(ACCENT, 12)
+            setPadding(dp(14), dp(1), dp(14), dp(1))
+            minimumHeight = dp(48)
+            stateListAnimator = null
+            isEnabled = false
+            alpha = 0.45f
+        }
+        page.addView(
+            copyButton,
+            LinearLayout.LayoutParams(MATCH_PARENT, dp(48))
+        )
+        return scroll
+    }
+
+    private fun buildAboutPage(): ScrollView {
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(CONTENT_BG)
+        }
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(28))
+            layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+        }
+        scroll.addView(page)
+
+        page.addView(
+            screenHeader(
+                "О сканере",
+                "Trace 2.3 · Android"
+            )
+        )
+        page.addView(newSpacer(12))
+
+        page.addView(
+            buildInfoCard(
+                "▣",
+                "Что это",
+                "Локальная read-only проверка Android-устройства: файлы, папки, PE-файлы EXE/DLL, скрипты Lua/Luau, JSON-конфигурации и установленные пакеты. Без root, без изменения файлов и без сети."
+            ),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = dp(12)
+            }
+        )
+        page.addView(
+            buildInfoCard(
+                "✓",
+                "Что работает",
+                "Глубокий детект, оценки достоверности 0–100, эвристики Xeno, Solara, Wave, Swift, Delta, Matcha, Summit X, Fluxus, JJSploit, KRNL и Synapse, слабые совпадения, фильтры ложных срабатываний и защита от самодетекта."
+            ),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                bottomMargin = dp(12)
+            }
+        )
+        page.addView(
+            buildInfoCard(
+                "ⓘ",
+                "Версия",
+                "TRACE 2.3 · телефонный интерфейс с нижней навигацией, отдельными вкладками отчёта и информации."
+            ),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+        )
+        return scroll
+    }
+
+    private fun buildInfoCard(icon: String, title: String, body: String): LinearLayout {
+        val cardView = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = roundedBg(CARD_BG, 14, 1, BORDER)
+        }
+        cardView.addView(
+            TextView(this).apply {
+                text = icon
+                textSize = 18f
+                setTextColor(ACCENT)
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
+            }
+        )
+        val textBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+            setPadding(dp(10), 0, 0, 0)
+        }
+        textBox.addView(
+            TextView(this).apply {
+                text = title
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(TEXT)
+            }
+        )
+        textBox.addView(
+            TextView(this).apply {
+                text = body
+                textSize = 12f
+                setTextColor(MUTED)
+                setLineSpacing(0f, 1.15f)
+                setPadding(0, dp(5), 0, 0)
+            }
+        )
+        cardView.addView(textBox)
+        return cardView
+    }
+
+    private fun screenHeader(title: String, subtitle: String): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        box.addView(
+            TextView(this).apply {
+                text = title
+                textSize = 28f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(TEXT)
+            }
+        )
+        box.addView(
+            TextView(this).apply {
+                text = subtitle
+                textSize = 12f
+                setTextColor(MUTED)
+                setPadding(0, dp(4), 0, 0)
+            }
+        )
+        row.addView(
+            box,
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+        )
+        row.addView(
+            TextView(this).apply {
+                text = currentDateLabel()
+                textSize = 10f
+                setTextColor(MUTED)
+                letterSpacing = 0.04f
+                setPadding(0, dp(4), 0, 0)
+            }
+        )
+        return row
+    }
+
+    private fun sectionTitle(title: String): TextView {
+        return TextView(this).apply {
+            text = title
+            textSize = 18f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(TEXT)
+            setPadding(0, dp(2), 0, dp(8))
+        }
+    }
+
+    private fun newSpacer(heightDp: Int): View {
+        return View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(heightDp))
+        }
+    }
+
+    private fun buildLegacyUi() {
         window.statusBarColor = SIDEBAR_BG
         window.navigationBarColor = SIDEBAR_BG
 
@@ -963,9 +1753,10 @@ class MainActivity : Activity() {
         lastCheckTitle.text = "Проверок пока нет"
         lastCheckTitle.setTextColor(TEXT)
         lastCheckSubtitle.text = "Здесь появится результат текущего сеанса."
+        openReportButton.visibility = View.GONE
 
         lastReport = ""
-        reportText.text = "Отчёт появится здесь."
+        reportText.text = "Отчёт появится после проверки."
         reportText.setTextColor(MUTED)
     }
 
@@ -989,6 +1780,7 @@ class MainActivity : Activity() {
     private fun applyResultUi(result: AuditResult) {
         scanRunning = false
         lastResult = result
+        openReportButton.visibility = View.VISIBLE
 
         val report = formatReport(result)
         lastReport = report
@@ -1144,6 +1936,7 @@ class MainActivity : Activity() {
         lastCheckTitle.text = "Идёт проверка"
         lastCheckTitle.setTextColor(TEXT)
         lastCheckSubtitle.text = "Результат появится после завершения."
+        openReportButton.visibility = View.GONE
 
         reportText.text = "Идёт сканирование…"
         reportText.setTextColor(MUTED)
@@ -1169,6 +1962,7 @@ class MainActivity : Activity() {
             handler.post {
                 if (isFinishing || isDestroyed) return@post
                 applyResultUi(result)
+                selectTab(1)
             }
         }.apply { start() }
     }
@@ -1918,6 +2712,12 @@ class MainActivity : Activity() {
             canvas.drawPath(path, paint)
         }
     }
+
+    private data class TabViews(
+        val container: LinearLayout,
+        val icon: TextView,
+        val label: TextView
+    )
 
     private data class FileMatch(
         val path: String,
