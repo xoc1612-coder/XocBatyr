@@ -207,6 +207,7 @@ struct ContentView: View {
     @State private var allExtensions = false
     @State private var scanSource: ScanSource = .files
     @StateObject private var pickerHost = DocumentPickerHost()
+    @State private var pickerNote = ""
     @State private var selectedURLs: [URL] = []
     @State private var selectedLabel = ""
     @State private var realFindings: [Finding]?
@@ -470,6 +471,13 @@ struct ContentView: View {
                 Text("Без выбора проверяется папка TRACE Demo в «Файлах».")
                     .font(.system(size: 10))
                     .foregroundColor(colorMuted)
+            }
+
+            if !pickerNote.isEmpty {
+                Text(pickerNote)
+                    .font(.system(size: 10))
+                    .foregroundColor(colorMuted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(14)
@@ -1031,7 +1039,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 14) {
                 screenHeader(
                     title: "О сканере",
-                    subtitle: "Trace 3.2.1 · iOS-демо.",
+                    subtitle: "Trace 3.2.2 · iOS-демо.",
                     date: nil
                 )
 
@@ -1056,7 +1064,7 @@ struct ContentView: View {
                 infoCard(
                     icon: "info.circle",
                     title: "Версия",
-                    text: "TRACE 3.2.1 · iOS · реальный скан выбранных файлов + демо-режим."
+                    text: "TRACE 3.2.2 (сборка 322) · iOS · реальный скан выбранных файлов + демо-режим."
                 )
             }
             .padding(.horizontal, 16)
@@ -1533,10 +1541,24 @@ struct ContentView: View {
     }
 
     private func openImporter(folder: Bool) {
+        let what = folder ? "папки" : "файлов"
+        pickerNote = "Открываю системный пикер \(what)…"
         pickerHost.onPick = { urls in
+            pickerNote = ""
             applySelection(urls)
         }
-        pickerHost.present(folder: folder)
+        pickerHost.onCancel = {
+            pickerNote = "Выбор отменён."
+        }
+        let opened = pickerHost.present(folder: folder)
+        if opened {
+            pickerNote = folder
+                ? "Пикер открыт: зайди в нужную папку и нажми «Открыть»."
+                : "Пикер открыт: отметь файлы и нажми «Открыть»."
+        } else {
+            pickerNote = "Не удалось открыть пикер: нет активного окна."
+            showToast("Не удалось открыть пикер")
+        }
     }
 
     private func applySelection(_ urls: [URL]) {
@@ -1563,7 +1585,7 @@ struct ContentView: View {
 
     private func buildReport() -> String {
         var lines: [String] = []
-        lines.append("=== TRACE 3.2.1 — iOS ===")
+        lines.append("=== TRACE 3.2.2 (сборка 322) — iOS ===")
         if visibleFindings.isEmpty {
             lines.append("Статус: ЧИСТО")
         } else {
@@ -1679,8 +1701,9 @@ private final class ScanControl {
 
 private final class DocumentPickerHost: NSObject, ObservableObject, UIDocumentPickerDelegate {
     var onPick: (([URL]) -> Void)?
+    var onCancel: (() -> Void)?
 
-    func present(folder: Bool) {
+    func present(folder: Bool) -> Bool {
         let controller: UIDocumentPickerViewController
         if folder {
             controller = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
@@ -1691,12 +1714,23 @@ private final class DocumentPickerHost: NSObject, ObservableObject, UIDocumentPi
         }
         controller.delegate = self
         controller.shouldShowFileExtensions = true
-        guard let top = Self.topViewController() else { return }
+        guard let top = Self.topViewController() else { return false }
+        if let existing = top.presentedViewController {
+            existing.dismiss(animated: false) {
+                Self.topViewController()?.present(controller, animated: true)
+            }
+            return true
+        }
         top.present(controller, animated: true)
+        return true
     }
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         onPick?(urls)
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        onCancel?()
     }
 
     private static func topViewController() -> UIViewController? {
