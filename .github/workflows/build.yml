@@ -16,10 +16,16 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - uses: android-actions/setup-android@v3
-
       - name: Install Android SDK packages
         run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          CMDLINE="$SDK/cmdline-tools/latest/bin"
+          export PATH="$CMDLINE:$PATH"
+          export ANDROID_HOME="$SDK"
+          export ANDROID_SDK_ROOT="$SDK"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "PATH=$CMDLINE:$PATH" >> "$GITHUB_ENV"
           yes | sdkmanager --licenses > /dev/null || true
           sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
@@ -198,10 +204,16 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - uses: android-actions/setup-android@v3
-
       - name: Install Android SDK packages
         run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          CMDLINE="$SDK/cmdline-tools/latest/bin"
+          export PATH="$CMDLINE:$PATH"
+          export ANDROID_HOME="$SDK"
+          export ANDROID_SDK_ROOT="$SDK"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "PATH=$CMDLINE:$PATH" >> "$GITHUB_ENV"
           yes | sdkmanager --licenses > /dev/null || true
           sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
@@ -236,7 +248,7 @@ jobs:
 
 
   ios-ipa:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
 
     steps:
       - uses: actions/checkout@v4
