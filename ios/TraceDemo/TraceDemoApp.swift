@@ -3,6 +3,7 @@ import UIKit
 import Foundation
 import Dispatch
 import UniformTypeIdentifiers
+import Compression
 
 @main
 struct TraceDemoApp: App {
@@ -1101,7 +1102,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 14) {
                 screenHeader(
                     title: "О сканере",
-                    subtitle: "Trace 3.2.8 · iOS-демо.",
+                    subtitle: "Trace 3.3.0 · iOS-демо.",
                     date: nil
                 )
 
@@ -1126,7 +1127,7 @@ struct ContentView: View {
                 infoCard(
                     icon: "info.circle",
                     title: "Версия",
-                    text: "TRACE 3.2.8 (сборка 328) · iOS · реальный скан выбранных файлов + демо-режим."
+                    text: "TRACE 3.3.0 (сборка 330) · iOS · реальный скан выбранных файлов + демо-режим."
                 )
             }
             .padding(.horizontal, 16)
@@ -1684,7 +1685,7 @@ struct ContentView: View {
 
     private func buildReport() -> String {
         var lines: [String] = []
-        lines.append("=== TRACE 3.2.8 (сборка 328) — iOS ===")
+        lines.append("=== TRACE 3.3.0 (сборка 330) — iOS ===")
         if visibleFindings.isEmpty {
             lines.append("Статус: ЧИСТО")
         } else {
@@ -1899,34 +1900,76 @@ private enum IOSScanner {
         Family(name: "JJSploit", tokens: ["jjsploit", "jj sploit"], nameScore: 45, contentScore: 30),
         Family(name: "KRNL", tokens: ["krnl"], nameScore: 45, contentScore: 30),
         Family(name: "Synapse", tokens: ["synapse"], nameScore: 45, contentScore: 30),
-        Family(name: "Arceus", tokens: ["arceus"], nameScore: 45, contentScore: 30),
+        Family(name: "Arceus X", tokens: ["arceus"], nameScore: 45, contentScore: 30),
         Family(name: "Codex", tokens: ["codex"], nameScore: 40, contentScore: 30),
         Family(name: "Hydrogen", tokens: ["hydrogen"], nameScore: 40, contentScore: 30),
         Family(name: "Vegax", tokens: ["vegax"], nameScore: 35, contentScore: 25),
         Family(name: "Trigon", tokens: ["trigon"], nameScore: 35, contentScore: 25),
-        Family(name: "Evon", tokens: ["evon"], nameScore: 35, contentScore: 25)
+        Family(name: "Evon", tokens: ["evon"], nameScore: 35, contentScore: 25),
+        Family(name: "Script-Ware", tokens: ["script-ware", "scriptware"], nameScore: 40, contentScore: 30),
+        Family(name: "Cryptic", tokens: ["cryptic"], nameScore: 35, contentScore: 25),
+        Family(name: "Opiumware", tokens: ["opiumware"], nameScore: 35, contentScore: 25),
+        Family(name: "Evelyn", tokens: ["evelyn"], nameScore: 30, contentScore: 20)
     ]
 
     private static let nameTokens: [(String, Int)] = [
-        ("script", 20),
+        ("script", 15),
         (".lua", 25),
         (".luau", 25),
         (".apk", 20),
+        (".ipa", 15),
+        (".deb", 15),
+        (".dylib", 15),
         ("autoexec", 30),
-        ("workspace", 30)
+        ("workspace", 20),
+        ("executor", 25),
+        ("injector", 25),
+        ("exploit", 20),
+        ("mod menu", 25),
+        ("key system", 20)
     ]
 
     private static let textTokens: [(String, Int)] = [
         ("loadstring", 18),
         ("getgenv", 16),
+        ("getrenv", 12),
+        ("getsenv", 12),
         ("hookfunction", 16),
+        ("hookmetamethod", 16),
         ("getrawmetatable", 16),
+        ("setrawmetatable", 12),
         ("setreadonly", 12),
+        ("isreadonly", 10),
+        ("make_writeable", 12),
+        ("checkcaller", 12),
+        ("getnamecallmethod", 10),
+        ("setnamecallmethod", 12),
         ("firetouchinterest", 12),
+        ("fireclickdetector", 12),
+        ("firesignal", 10),
         ("queue_on_teleport", 12),
-        ("setclipboard", 10),
+        ("queueteleport", 12),
+        ("setclipboard", 8),
+        ("getconnections", 14),
+        ("getgc", 10),
+        ("getinstances", 10),
+        ("getnilinstances", 10),
+        ("getloadedmodules", 10),
+        ("getactors", 10),
+        ("getcustomasset", 12),
+        ("secure_call", 10),
+        ("getscriptclosure", 10),
+        ("getscriptbytecode", 12),
+        ("decompile", 10),
+        ("lz4compress", 10),
+        ("lz4decompress", 10),
+        ("script_key", 14),
+        ("scriptkey", 12),
+        ("key system", 12),
+        ("keysystem", 12),
+        ("hwid", 10),
         ("autoexec", 10),
-        ("workspace", 8),
+        ("workspace", 6),
         ("executor", 12),
         ("injector", 12),
         ("exploit", 10),
@@ -1952,7 +1995,17 @@ private enum IOSScanner {
         ("lual_newstate", 14),
         ("lua_pcall", 10),
         ("lual_loadstring", 18),
-        ("lual_loadfile", 12)
+        ("lual_loadfile", 12),
+        ("mobilesubstrate", 12),
+        ("substrate", 10),
+        ("cydia", 8),
+        ("frida", 10),
+        ("dobby", 10),
+        ("ellekit", 8),
+        ("libhooker", 8),
+        ("loadstring", 12),
+        ("getgenv", 12),
+        ("autoexec", 8)
     ]
 
     private static let windowsNames: Set<String> = [
@@ -2146,14 +2199,31 @@ private enum IOSScanner {
                 reasons.append(contentsOf: archive.reasons)
                 if family == nil { family = archive.family }
             }
-        } else if ext == "exe" || ext == "dll" {
+        } else if ext == "exe" || ext == "dll" || ext == "dylib" || ext == "so" {
             if let data = readPrefix(url: url, limit: maxPEBytes) {
                 let binary = analyzeBinary(data)
                 score += binary.score
                 reasons.append(contentsOf: binary.reasons)
                 if family == nil { family = binary.family }
             }
-        } else if ext == "lua" || ext == "luau" || ext == "json" {
+        } else if ext == "plist" {
+            if let data = readPrefix(url: url, limit: maxTextBytes) {
+                let info = analyzeInfoPlist(data)
+                if info.score > 0 || !info.reasons.isEmpty {
+                    score += info.score
+                    reasons.append(contentsOf: info.reasons)
+                    if family == nil { family = info.family }
+                } else if let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) {
+                    let content = analyzeText(text)
+                    score += content.score
+                    reasons.append(contentsOf: content.reasons)
+                    if family == nil { family = content.family }
+                }
+            }
+        } else if ext == "lua" || ext == "luau" || ext == "json" ||
+                    ext == "txt" || ext == "cfg" || ext == "ini" || ext == "xml" ||
+                    ext == "log" || ext == "md" || ext == "sh" || ext == "bat" ||
+                    ext == "cmd" || ext == "ps1" {
             if let data = readPrefix(url: url, limit: maxTextBytes),
                let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) {
                 let content = analyzeText(text)
@@ -2245,8 +2315,10 @@ private enum IOSScanner {
         }
 
         if lower.contains("executor") || lower.contains("injector") || lower.contains("exploit") {
-            score += 20
-            reasons.append("Имя: executor/injector/exploit")
+            if !lower.contains("executor") && !lower.contains("injector") {
+                score += 10
+                reasons.append("Имя: exploit")
+            }
         }
 
         return (score, unique(reasons), family)
@@ -2270,16 +2342,28 @@ private enum IOSScanner {
 
         var apiScore = 0
         for token in textTokens {
-            if lower.contains(token.0) && apiScore < 48 {
+            if lower.contains(token.0) && apiScore < 60 {
                 apiScore += token.1
                 reasons.append("API/ключ: \(token.0)")
             }
         }
-        score += min(apiScore, 48)
+        score += min(apiScore, 60)
 
         if lower.contains("executor") || lower.contains("injector") || lower.contains("exploit") {
             score += 10
             reasons.append("Упоминание executor/injector/exploit")
+        }
+
+        if lower.contains("\u{1B}lua") || lower.contains("\\x1b") || lower.contains("luau") {
+            score += 12
+            reasons.append("Lua/Luau-байткод или окружение")
+        }
+
+        if lower.contains("http://") || lower.contains("https://") {
+            if lower.contains("pastebin") || lower.contains("discord") || lower.contains("key") || lower.contains("loader") {
+                score += 8
+                reasons.append("Ссылка на загрузчик/ключ")
+            }
         }
 
         return (score, unique(reasons), family)
@@ -2317,26 +2401,41 @@ private enum IOSScanner {
 
         var apiScore = 0
         for token in peTokens {
-            if lower.contains(token.0) && apiScore < 30 {
+            if lower.contains(token.0) && apiScore < 40 {
                 apiScore += token.1
                 reasons.append("PE-импорт: \(token.0)")
             }
         }
-        score += min(apiScore, 30)
+        score += min(apiScore, 40)
 
         return (score, unique(reasons), family)
     }
 
-    private static let maxArchiveListingBytes = 2 * 1024 * 1024
+    private struct ZipEntry {
+        let name: String
+        let method: Int
+        let compressedSize: Int
+        let uncompressedSize: Int
+        let localHeaderOffset: Int
+    }
+
+    private static let maxArchiveEntries = 4000
+    private static let maxArchiveListingBytes = 4 * 1024 * 1024
+    private static let maxExtractBytes = 1024 * 1024
 
     private static func analyzeArchive(
         url: URL
     ) -> (score: Int, reasons: [String], family: String?)? {
-        guard let names = archiveEntryNames(url: url), !names.isEmpty else { return nil }
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let fileSize = try? handle.seekToEnd(), fileSize >= 22 else { return nil }
+        guard let entries = zipEntries(handle: handle, fileSize: Int(fileSize)), !entries.isEmpty else { return nil }
 
+        let names = entries.map { $0.name }
         var score = 0
         var reasons: [String] = ["Архив: \(names.count) записей"]
         var family: String?
+        var bundleId = ""
 
         let filtered = names.filter { !$0.lowercased().contains("libswift") }
         let joined = filtered.joined(separator: "\n").lowercased()
@@ -2347,6 +2446,48 @@ private enum IOSScanner {
                 score += 30
                 reasons.append("Архив: \(item.name)")
             }
+        }
+
+        if let plistEntry = entries.first(where: { isAppInfoPlist($0.name) }),
+           let data = extractEntry(handle: handle, entry: plistEntry) {
+            let info = analyzeInfoPlist(data)
+            bundleId = info.bundleId ?? ""
+            score += info.score
+            reasons.append(contentsOf: info.reasons)
+            if family == nil { family = info.family }
+        }
+
+        let customDylibs = filtered.filter { name in
+            let lower = name.lowercased()
+            guard lower.hasSuffix(".dylib") else { return false }
+            let base = (lower as NSString).lastPathComponent
+            if base.hasPrefix("libswift") || base.hasPrefix("libobjc") || base.hasPrefix("libc++")
+                || base.hasPrefix("libsystem") || base.hasPrefix("libxpc") {
+                return false
+            }
+            return true
+        }
+        if !customDylibs.isEmpty {
+            score += 20
+            let short = customDylibs.prefix(3).map { ($0 as NSString).lastPathComponent }
+            reasons.append("Встроенные dylib: \(short.joined(separator: ", "))")
+            if family == nil {
+                let dylibJoined = customDylibs.joined(separator: "\n").lowercased()
+                for item in families where family == nil {
+                    if item.tokens.contains(where: { dylibJoined.contains($0) }) {
+                        family = item.name
+                        score += 15
+                        reasons.append("dylib: \(item.name)")
+                    }
+                }
+            }
+        }
+
+        if joined.contains("embedded.mobileprovision") {
+            reasons.append("Архив: sideload-приложение (embedded.mobileprovision)")
+        }
+        if joined.contains("androidmanifest.xml") {
+            reasons.append("Архив: APK-пакет")
         }
 
         let luaCount = filtered.filter {
@@ -2365,38 +2506,27 @@ private enum IOSScanner {
             score += 8
             reasons.append("Архив: workspace")
         }
-        if joined.contains("roblox") {
+        let isRobloxBundle = bundleId.lowercased().hasPrefix("com.roblox")
+        if !(isRobloxBundle && family != nil), joined.contains("roblox") {
             score += 6
             reasons.append("Архив: Roblox-клиент")
         }
 
-        let total = min(60, score)
+        let total = min(85, score)
         if total < 15 { return nil }
         return (total, unique(reasons), family)
     }
 
-    private static func archiveEntryNames(url: URL, limit: Int = 500) -> [String]? {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { try? handle.close() }
-        guard let fileSize = try? handle.seekToEnd(), fileSize >= 22 else { return nil }
+    private static func isAppInfoPlist(_ name: String) -> Bool {
+        let lower = name.lowercased()
+        return lower.hasPrefix("payload/") && lower.hasSuffix(".app/info.plist")
+    }
 
+    private static func zipEntries(handle: FileHandle, fileSize: Int) -> [ZipEntry]? {
+        guard fileSize >= 22 else { return nil }
         let tailSize = min(fileSize, 66_000)
-        guard (try? handle.seek(toOffset: fileSize - tailSize)) != nil,
-              let tail = try? handle.read(upToCount: Int(tailSize)) else { return nil }
-
-        func u16(_ data: Data, _ offset: Int) -> Int {
-            let start = data.startIndex + offset
-            guard offset >= 0, start + 2 <= data.endIndex else { return 0 }
-            return Int(data[start]) | (Int(data[start + 1]) << 8)
-        }
-        func u32(_ data: Data, _ offset: Int) -> Int {
-            let start = data.startIndex + offset
-            guard offset >= 0, start + 4 <= data.endIndex else { return 0 }
-            return Int(data[start])
-                | (Int(data[start + 1]) << 8)
-                | (Int(data[start + 2]) << 16)
-                | (Int(data[start + 3]) << 24)
-        }
+        guard (try? handle.seek(toOffset: UInt64(fileSize - tailSize))) != nil,
+              let tail = try? handle.read(upToCount: tailSize) else { return nil }
 
         var eocd = -1
         var index = tail.count - 22
@@ -2410,31 +2540,150 @@ private enum IOSScanner {
         }
         guard eocd >= 0 else { return nil }
 
-        let cdSize = u32(tail, eocd + 12)
-        let cdOffset = u32(tail, eocd + 16)
-        guard cdSize > 0, cdOffset > 0, cdOffset < Int(fileSize) else { return nil }
+        let cdSize = readLE32(tail, at: eocd + 12)
+        let cdOffset = readLE32(tail, at: eocd + 16)
+        guard cdSize > 0, cdOffset > 0, cdOffset < fileSize else { return nil }
 
         guard (try? handle.seek(toOffset: UInt64(cdOffset))) != nil,
               let cd = try? handle.read(upToCount: min(cdSize, maxArchiveListingBytes)) else { return nil }
 
-        var names: [String] = []
+        var entries: [ZipEntry] = []
         var pos = 0
-        while pos + 46 <= cd.count, names.count < limit {
+        while pos + 46 <= cd.count, entries.count < maxArchiveEntries {
             let start = cd.startIndex + pos
             guard cd[start] == 0x50, cd[start + 1] == 0x4B, cd[start + 2] == 0x01, cd[start + 3] == 0x02 else { break }
-            let nameLen = u16(cd, pos + 28)
-            let extraLen = u16(cd, pos + 30)
-            let commentLen = u16(cd, pos + 32)
+            let method = readLE16(cd, at: pos + 10)
+            let compSize = readLE32(cd, at: pos + 20)
+            let uncompSize = readLE32(cd, at: pos + 24)
+            let nameLen = readLE16(cd, at: pos + 28)
+            let extraLen = readLE16(cd, at: pos + 30)
+            let commentLen = readLE16(cd, at: pos + 32)
+            let localOffset = readLE32(cd, at: pos + 42)
             let nameStart = pos + 46
             let nameEnd = nameStart + nameLen
             guard nameLen > 0, nameEnd <= cd.count else { break }
             let slice = cd.subdata(in: (cd.startIndex + nameStart)..<(cd.startIndex + nameEnd))
             if let name = String(data: slice, encoding: .utf8) ?? String(data: slice, encoding: .isoLatin1) {
-                names.append(name)
+                entries.append(ZipEntry(
+                    name: name,
+                    method: method,
+                    compressedSize: compSize,
+                    uncompressedSize: uncompSize,
+                    localHeaderOffset: localOffset
+                ))
             }
             pos = nameEnd + extraLen + commentLen
         }
-        return names.isEmpty ? nil : names
+        return entries.isEmpty ? nil : entries
+    }
+
+    private static func readLE16(_ data: Data, at offset: Int) -> Int {
+        let start = data.startIndex + offset
+        guard offset >= 0, start + 2 <= data.endIndex else { return 0 }
+        return Int(data[start]) | (Int(data[start + 1]) << 8)
+    }
+
+    private static func readLE32(_ data: Data, at offset: Int) -> Int {
+        let start = data.startIndex + offset
+        guard offset >= 0, start + 4 <= data.endIndex else { return 0 }
+        return Int(data[start])
+            | (Int(data[start + 1]) << 8)
+            | (Int(data[start + 2]) << 16)
+            | (Int(data[start + 3]) << 24)
+    }
+
+    private static func extractEntry(handle: FileHandle, entry: ZipEntry) -> Data? {
+        guard entry.compressedSize > 0, entry.compressedSize <= 4 * 1024 * 1024,
+              entry.uncompressedSize > 0, entry.uncompressedSize <= maxExtractBytes,
+              entry.method == 0 || entry.method == 8 else { return nil }
+        guard (try? handle.seek(toOffset: UInt64(entry.localHeaderOffset))) != nil,
+              let header = try? handle.read(upToCount: 30),
+              header.count >= 30,
+              header[0] == 0x50, header[1] == 0x4B, header[2] == 0x03, header[3] == 0x04 else { return nil }
+        let nameLen = readLE16(header, at: 26)
+        let extraLen = readLE16(header, at: 28)
+        let dataOffset = UInt64(entry.localHeaderOffset + 30 + nameLen + extraLen)
+        guard (try? handle.seek(toOffset: dataOffset)) != nil,
+              let raw = try? handle.read(upToCount: entry.compressedSize) else { return nil }
+        if entry.method == 0 {
+            return raw.prefix(entry.uncompressedSize)
+        }
+        return inflate(raw, capacity: entry.uncompressedSize)
+    }
+
+    private static func inflate(_ data: Data, capacity: Int) -> Data? {
+        let outCapacity = max(capacity, 256) + 64
+        var out = Data(count: outCapacity)
+        let decoded = out.withUnsafeMutableBytes { dst -> Int in
+            data.withUnsafeBytes { src -> Int in
+                guard let dstPtr = dst.bindMemory(to: UInt8.self).baseAddress,
+                      let srcPtr = src.bindMemory(to: UInt8.self).baseAddress else { return 0 }
+                return compression_decode_buffer(
+                    dstPtr,
+                    outCapacity,
+                    srcPtr,
+                    data.count,
+                    nil,
+                    COMPRESSION_ZLIB
+                )
+            }
+        }
+        guard decoded > 0 else { return nil }
+        return out.prefix(decoded)
+    }
+
+    private static func analyzeInfoPlist(
+        _ data: Data
+    ) -> (score: Int, reasons: [String], family: String?, bundleId: String?, displayName: String?) {
+        guard let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
+              let dict = plist as? [String: Any] else {
+            return (0, [], nil, nil, nil)
+        }
+
+        let bundleId = (dict["CFBundleIdentifier"] as? String) ?? ""
+        let display = (dict["CFBundleDisplayName"] as? String)
+            ?? (dict["CFBundleName"] as? String)
+            ?? ""
+        let exec = (dict["CFBundleExecutable"] as? String) ?? ""
+        let lowerId = bundleId.lowercased()
+        let lowerDisplay = display.lowercased()
+        let lowerExec = exec.lowercased()
+
+        var score = 0
+        var reasons: [String] = []
+        var family: String?
+
+        if !display.isEmpty {
+            reasons.append("Приложение: \(display)")
+        }
+        if !bundleId.isEmpty {
+            reasons.append("Bundle ID: \(bundleId)")
+        }
+
+        for item in families where family == nil {
+            if item.tokens.contains(where: {
+                lowerDisplay.contains($0) || lowerId.contains($0) || lowerExec.contains($0)
+            }) {
+                family = item.name
+                score += 35
+                reasons.append("Приложение: \(item.name)")
+            }
+        }
+
+        let isRobloxId = lowerId.hasPrefix("com.roblox")
+        if isRobloxId && family != nil {
+            score += 20
+            reasons.append("Roblox-клон: \(bundleId)")
+        } else if isRobloxId || lowerDisplay.contains("roblox") {
+            score += 8
+            reasons.append("Roblox-приложение")
+        }
+        if lowerDisplay.contains("mod") || lowerDisplay.contains("hack") || lowerDisplay.contains("cheat") {
+            score += 10
+            reasons.append("Название с mod/hack/cheat")
+        }
+
+        return (score, unique(reasons), family, bundleId, display)
     }
 
     private static func isDeletedPath(_ lowerPath: String) -> Bool {
