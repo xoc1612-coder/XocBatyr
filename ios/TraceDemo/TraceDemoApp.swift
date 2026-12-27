@@ -208,6 +208,7 @@ struct ContentView: View {
     @State private var scanSource: ScanSource = .files
     @State private var isImportingFolder = false
     @State private var isImportingFiles = false
+    @StateObject private var copyPicker = FileCopyPickerHost()
     @State private var pickerNote = ""
     @State private var traceDemoItems: [DocItem] = []
     @State private var selectedURLs: [URL] = []
@@ -245,6 +246,10 @@ struct ContentView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .onOpenURL { url in
+            pickerNote = "Открыто: \(url.path)"
+            applySelection([url])
+        }
         .fileImporter(
             isPresented: $isImportingFolder,
             allowedContentTypes: [.folder],
@@ -475,7 +480,7 @@ struct ContentView: View {
                 .font(.system(size: 14, weight: .bold))
                 .foregroundColor(colorText)
 
-            Text("Без пикера: скопируй файлы в «Файлы» → «На iPhone» → «TRACE Demo» — эта папка проверяется по умолчанию. Кнопки пикера тоже работают, но на iOS 27 у sideload-подписи «Открыть» в папке может не срабатывать.")
+            Text("Без пикера: скопируй файлы в «Файлы» → «На iPhone» → «TRACE Demo» и нажми «Начать проверку». Ещё варианты: «Поделиться» → «TRACE» в «Файлах» или «Выбрать файлы» — он копирует выбранные файлы внутрь приложения и работает при любой подписи.")
                 .font(.system(size: 11))
                 .foregroundColor(colorMuted)
                 .lineSpacing(2)
@@ -1121,7 +1126,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 14) {
                 screenHeader(
                     title: "О сканере",
-                    subtitle: "Trace 3.2.6 · iOS-демо.",
+                    subtitle: "Trace 3.2.7 · iOS-демо.",
                     date: nil
                 )
 
@@ -1146,7 +1151,7 @@ struct ContentView: View {
                 infoCard(
                     icon: "info.circle",
                     title: "Версия",
-                    text: "TRACE 3.2.6 (сборка 326) · iOS · реальный скан выбранных файлов + демо-режим."
+                    text: "TRACE 3.2.7 (сборка 327) · iOS · реальный скан выбранных файлов + демо-режим."
                 )
             }
             .padding(.horizontal, 16)
@@ -1653,12 +1658,19 @@ struct ContentView: View {
     }
 
     private func openImporter(folder: Bool) {
-        pickerNote = folder
-            ? "Открываю пикер папки: зайди в нужную папку и нажми «Открыть»."
-            : "Открываю пикер файлов: отметь файлы и нажми «Открыть»."
         if folder {
+            pickerNote = "Открываю пикер папки: зайди в нужную папку и нажми «Открыть»."
             isImportingFolder = true
-        } else {
+            return
+        }
+
+        pickerNote = "Открываю пикер файлов (копия в приложение)…"
+        copyPicker.onPick = { urls in
+            pickerNote = "Скопировано файлов: \(urls.count)"
+            applySelection(urls)
+        }
+        if !copyPicker.present() {
+            pickerNote = "Не удалось открыть пикер файлов, пробую стандартный…"
             isImportingFiles = true
         }
     }
@@ -1727,7 +1739,7 @@ struct ContentView: View {
 
     private func buildReport() -> String {
         var lines: [String] = []
-        lines.append("=== TRACE 3.2.6 (сборка 326) — iOS ===")
+        lines.append("=== TRACE 3.2.7 (сборка 327) — iOS ===")
         if visibleFindings.isEmpty {
             lines.append("Статус: ЧИСТО")
         } else {
@@ -1858,6 +1870,37 @@ private struct DocItem: Identifiable {
             return String(format: "%.1f КБ", Double(size) / 1024.0)
         }
         return String(format: "%.1f МБ", Double(size) / (1024.0 * 1024.0))
+    }
+}
+
+private final class FileCopyPickerHost: NSObject, ObservableObject, UIDocumentPickerDelegate {
+    var onPick: (([URL]) -> Void)?
+
+    func present() -> Bool {
+        let controller = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
+        controller.allowsMultipleSelection = true
+        controller.delegate = self
+        controller.shouldShowFileExtensions = true
+        guard let top = Self.topViewController() else { return false }
+        top.present(controller, animated: true)
+        return true
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        onPick?(urls)
+    }
+
+    private static func topViewController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes
+        let active = scenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene
+        let fallback = scenes.compactMap { $0 as? UIWindowScene }.first
+        guard let scene = active ?? fallback else { return nil }
+        let window = scene.windows.first(where: { $0.isKeyWindow }) ?? scene.windows.first
+        var top = window?.rootViewController
+        while let presented = top?.presentedViewController {
+            top = presented
+        }
+        return top
     }
 }
 
