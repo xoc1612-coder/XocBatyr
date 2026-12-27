@@ -25,8 +25,8 @@ configure<com.android.build.api.dsl.ApplicationExtension> {
         applicationId = "com.example.robloxaudit"
         minSdk = 23
         targetSdk = 34
-        versionCode = 321
-        versionName = "3.2.1"
+        versionCode = 332
+        versionName = "3.3.2"
     }
 
     sourceSets["main"].manifest.srcFile("src/main/AndroidManifest.xml")

@@ -261,7 +261,7 @@ class MainActivity : Activity() {
 
             addView(
                 TextView(this@MainActivity).apply {
-                    text = "3.2.1"
+                    text = "3.3.2"
                     textSize = 10f
                     typeface = Typeface.DEFAULT_BOLD
                     setTextColor(ACCENT)
@@ -614,7 +614,7 @@ class MainActivity : Activity() {
             buildScopeRow(
                 "⚡",
                 "Быстрая",
-                "Загрузки, рабочий стол, Temp и Roblox",
+                "Загрузки, документы, кэш и Roblox",
                 selected = true
             ),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
@@ -624,8 +624,8 @@ class MainActivity : Activity() {
         list.addView(
             buildScopeRow(
                 "▣",
-                "Весь компьютер",
-                "Все локальные фиксированные диски",
+                "Вся память",
+                "Все файлы на телефоне",
                 selected = false
             ),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
@@ -944,7 +944,7 @@ class MainActivity : Activity() {
         page.addView(
             screenHeader(
                 "О сканере",
-                "Trace 3.2.1 · Android"
+                "Trace 3.3.2 · Android"
             )
         )
         page.addView(newSpacer(12))
@@ -983,7 +983,7 @@ class MainActivity : Activity() {
             buildInfoCard(
                 "ⓘ",
                 "Версия",
-                "TRACE 3.2.1 · телефонный интерфейс с нижней навигацией, отдельными вкладками отчёта и информации."
+                "TRACE 3.3.2 · телефонный интерфейс с нижней навигацией, отдельными вкладками отчёта и информации."
             ),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
         )
@@ -1334,13 +1334,13 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
         }
         scopeRow.addView(
-            scopeCard("⚡", "Быстрая", "Загрузки, рабочий стол, Temp и Roblox", true),
+            scopeCard("⚡", "Быстрая", "Загрузки, документы, кэш и Roblox", true),
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 rightMargin = dp(8)
             }
         )
         scopeRow.addView(
-            scopeCard("▣", "Весь компьютер", "Все локальные фиксированные диски", false),
+            scopeCard("▣", "Вся память", "Все файлы на телефоне", false),
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 rightMargin = dp(8)
             }
@@ -2755,7 +2755,7 @@ class MainActivity : Activity() {
 
         val sb = StringBuilder()
 
-        sb.appendLine("=== TRACE 3.2.1 ===")
+        sb.appendLine("=== TRACE 3.3.2 ===")
         sb.appendLine("Корень: ${result.rootPath}")
         sb.appendLine("Файлов проверено: ${result.filesScanned}")
         sb.appendLine("Папок проверено: ${result.dirsScanned}")
@@ -2856,7 +2856,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("О сканере")
             .setMessage(
-                "Trace 3.2.1 — локальная read-only проверка.\n\n" +
+                "Trace 3.3.2 — локальная read-only проверка.\n\n" +
                     "Анализирует PE-заголовки и импорты EXE/DLL, бинарные паттерны, скрипты Lua/Luau и JSON-конфигурации, проверяет установленные пакеты и ищет Roblox-клоны. Каждой находке даёт оценку от 0 до 100. Не изменяет файлы, не использует root и не выходит в сеть.\n\n" +
                     "Отчёт можно скопировать кнопкой в разделе «Отчёт»."
             )

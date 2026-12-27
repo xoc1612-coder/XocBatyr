@@ -196,6 +196,11 @@ struct ContentView: View {
     @State private var elapsed = 0.0
     @State private var speed = 0
     @State private var showWeak = false
+    @State private var selectedScope = 0
+    @State private var reportQuery = ""
+    @State private var reportFilter: ReportFilter = .all
+    @State private var glowPulse = false
+    @State private var copiedSummary = false
     @State private var copied = false
     @State private var toast: String?
     @State private var scanTask: Task<Void, Never>?
@@ -663,21 +668,31 @@ struct ContentView: View {
                     Capsule()
                         .fill(
                             LinearGradient(
-                                colors: [Color(hex: 0x6FA77B), colorAccent],
+                                colors: [Color(hex: 0x6FA77B), colorAccent, Color(hex: 0xE7F2EC)],
                                 startPoint: .leading,
                                 endPoint: .trailing
                             )
                         )
                         .frame(width: max(0, min(geo.size.width, geo.size.width * progress)))
-                        .shadow(color: colorAccent.opacity(0.55), radius: 6)
+                        .shadow(color: colorAccent.opacity(glowPulse ? 0.95 : 0.35), radius: glowPulse ? 10 : 4)
+                        .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: glowPulse)
                 }
             }
-            .frame(height: 5)
+            .frame(height: 6)
             .opacity(heroState == .scanning ? 1 : 0)
+            .onAppear { glowPulse = true }
 
-            Text(statusLine)
-                .font(.system(size: 11))
-                .foregroundColor(colorMuted)
+            HStack(spacing: 6) {
+                Text(statusLine)
+                    .font(.system(size: 11))
+                    .foregroundColor(colorMuted)
+                Spacer(minLength: 4)
+                if heroState == .scanning {
+                    Text("\(Int(progress * 100))%")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(colorAccent)
+                }
+            }
 
             Text(currentPath)
                 .font(.system(size: 9.5, design: .monospaced))
@@ -710,30 +725,10 @@ struct ContentView: View {
 
     private var scopeList: some View {
         VStack(spacing: 8) {
-            scopeRow(
-                icon: "bolt.fill",
-                title: "Быстрая",
-                subtitle: "Загрузки, рабочий стол, Temp и Roblox",
-                selected: true
-            )
-            scopeRow(
-                icon: "desktopcomputer",
-                title: "Весь компьютер",
-                subtitle: "Все локальные фиксированные диски",
-                selected: false
-            )
-            scopeRow(
-                icon: "folder",
-                title: "Своя папка",
-                subtitle: "Выбранный каталог и его подпапки",
-                selected: false
-            )
-            scopeRow(
-                icon: "doc",
-                title: "Один файл",
-                subtitle: "Выбери файл и проверь только его",
-                selected: false
-            )
+            scopeRow(index: 0, icon: "bolt.fill", title: "Быстрая", subtitle: "Загрузки, документы, кэш и Roblox")
+            scopeRow(index: 1, icon: "internaldrive", title: "Вся память", subtitle: "Все доступные файлы на телефоне")
+            scopeRow(index: 2, icon: "folder", title: "Своя папка", subtitle: "Выбранная папка и её подпапки")
+            scopeRow(index: 3, icon: "doc", title: "Один файл", subtitle: "Выбери файл и проверь только его")
         }
     }
 
@@ -783,14 +778,30 @@ struct ContentView: View {
     }
 
     private func scopeRow(
+        index: Int,
         icon: String,
         title: String,
-        subtitle: String,
-        selected: Bool
+        subtitle: String
     ) -> some View {
-        Button {
-            if !selected {
-                showToast("В этой демо-сборке доступна быстрая проверка.")
+        let selected = selectedScope == index
+        return Button {
+            selectedScope = index
+            switch index {
+            case 0:
+                selectedURLs = []
+                selectedLabel = ""
+                pickerNote = ""
+                showToast("Быстрая проверка: папка TRACE Demo")
+            case 1:
+                if let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+                    selectedURLs = [docs]
+                    selectedLabel = docs.lastPathComponent
+                }
+                showToast("Проверка всей доступной памяти")
+            case 2:
+                openImporter(folder: true)
+            default:
+                openImporter(folder: false)
             }
         } label: {
             HStack(spacing: 12) {
@@ -920,12 +931,15 @@ struct ContentView: View {
 
                     weakToggleRow
 
+                    reportSearchBar
+                    reportFilterRow
+
                     HStack(alignment: .firstTextBaseline) {
                         Text("Находки")
                             .font(.system(size: 18, weight: .bold))
                             .foregroundColor(colorText)
                         Spacer()
-                        Text("\(visibleFindings.count)")
+                        Text("\(displayFindings.count)")
                             .font(.system(size: 12, weight: .bold))
                             .foregroundColor(colorAccent)
                             .padding(.horizontal, 9)
@@ -934,16 +948,18 @@ struct ContentView: View {
                             .clipShape(Capsule())
                     }
 
-                    if visibleFindings.isEmpty {
+                    if displayFindings.isEmpty {
                         emptyState(
                             icon: "checkmark.shield",
-                            title: "Совпадений нет",
-                            message: hiddenWeakCount > 0
-                                ? "Включи слабые совпадения, чтобы увидеть находки с низкой достоверностью."
-                                : "Проверка не нашла подозрительных совпадений."
+                            title: visibleFindings.isEmpty ? "Совпадений нет" : "Ничего не найдено",
+                            message: visibleFindings.isEmpty
+                                ? (hiddenWeakCount > 0
+                                    ? "Включи слабые совпадения, чтобы увидеть находки с низкой достоверностью."
+                                    : "Проверка не нашла подозрительных совпадений.")
+                                : "Измени запрос или фильтр."
                         )
                     } else {
-                        ForEach(visibleFindings) { finding in
+                        ForEach(displayFindings) { finding in
                             findingCard(finding)
                         }
                     }
@@ -961,6 +977,31 @@ struct ContentView: View {
                     }
                     .buttonStyle(PressableButtonStyle())
                     .padding(.top, 2)
+
+                    Button {
+                        UIPasteboard.general.string = buildShortSummary()
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                        withAnimation(.easeInOut(duration: 0.2)) { copiedSummary = true }
+                        showToast("Краткая сводка скопирована")
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                            withAnimation(.easeInOut(duration: 0.2)) { copiedSummary = false }
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: copiedSummary ? "checkmark" : "list.bullet.rectangle")
+                            Text(copiedSummary ? "Сводка скопирована" : "Краткая сводка без путей")
+                        }
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(colorAccent)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(colorCard)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .stroke(colorBorder, lineWidth: 1)
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(PressableButtonStyle())
                 } else if heroState == .scanning {
                     emptyState(
                         icon: "hourglass",
@@ -990,6 +1031,62 @@ struct ContentView: View {
             .padding(.horizontal, 16)
             .padding(.top, 14)
             .padding(.bottom, 24)
+        }
+    }
+
+    private var reportSearchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(colorMuted)
+            TextField("Поиск по пути, категории, причине", text: $reportQuery)
+                .font(.system(size: 13))
+                .foregroundColor(colorText)
+                .autocapitalization(.none)
+                .disableAutocorrection(true)
+            if !reportQuery.isEmpty {
+                Button {
+                    reportQuery = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 15))
+                        .foregroundColor(colorMuted)
+                }
+                .accessibilityLabel("Очистить поиск")
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 44)
+        .background(colorCard)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(colorBorder, lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var reportFilterRow: some View {
+        HStack(spacing: 8) {
+            ForEach(ReportFilter.allCases, id: \.self) { filter in
+                let selected = reportFilter == filter
+                Button {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        reportFilter = filter
+                    }
+                } label: {
+                    Text(filter.rawValue)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(selected ? colorAccentDark : colorText)
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .background(selected ? colorAccent : colorCard)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10)
+                                .stroke(selected ? colorAccent : colorBorder, lineWidth: 1)
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                }
+                .buttonStyle(PressableButtonStyle())
+            }
         }
     }
 
@@ -1102,7 +1199,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 14) {
                 screenHeader(
                     title: "О сканере",
-                    subtitle: "Trace 3.3.1 · iOS-демо.",
+                    subtitle: "Trace 3.3.2 · iOS-демо.",
                     date: nil
                 )
 
@@ -1119,6 +1216,24 @@ struct ContentView: View {
                 )
 
                 infoCard(
+                    icon: "hand.raised",
+                    title: "Приватность",
+                    text: "Всё сканирование идёт только на этом телефоне: ни один файл и ни одна находка никуда не отправляются, сеть не используется. Отчёт и краткая сводка копируются только в буфер обмена по твоему нажатию."
+                )
+
+                infoCard(
+                    icon: "sparkle.magnifyingglass",
+                    title: "Что ищет чекер",
+                    text: "Семейства экзекуторов (Delta, Arceus X, Xeno, Solara, Fluxus, Codex, Hydrogen, KRNL и др.) по имени, содержимому и архивам IPA/APK/ZIP: разбор Info.plist, встроенных dylib, Lua-скриптов и autoexec. Плюс PE-импорты, API экзекуторов, байткод Lua/Luau, подозрительные ключи и ссылки на загрузчики."
+                )
+
+                infoCard(
+                    icon: "iphone.gen2",
+                    title: "Советы",
+                    text: "Для чистой проверки скопируй в «TRACE Demo» только нужные файлы. Кнопка «Выбрать файлы» копирует выбранное внутрь приложения и работает при любой подписи, а «Выбрать папку» требует прав пикера. Слабые совпадения скрыты по умолчанию — включай тумблер осознанно."
+                )
+
+                infoCard(
                     icon: "checklist",
                     title: "Что уже работает",
                     text: "Реальный скан выбранных файлов и папки TRACE Demo, пауза и остановка, прогресс, текущий путь, оценки 0–100, слабые совпадения, отчёт и копирование. Демо-режим показывает примеры находок."
@@ -1127,7 +1242,7 @@ struct ContentView: View {
                 infoCard(
                     icon: "info.circle",
                     title: "Версия",
-                    text: "TRACE 3.3.1 (сборка 331) · iOS · реальный скан выбранных файлов + демо-режим."
+                    text: "TRACE 3.3.2 (сборка 332) · iOS · реальный скан выбранных файлов + демо-режим."
                 )
             }
             .padding(.horizontal, 16)
@@ -1341,6 +1456,49 @@ struct ContentView: View {
         currentFindings.filter { showWeak || !$0.weak }
     }
 
+    private var displayFindings: [Finding] {
+        var list = visibleFindings
+        switch reportFilter {
+        case .all:
+            break
+        case .strong:
+            list = list.filter { !$0.weak }
+        case .weak:
+            list = list.filter { $0.weak }
+        }
+        let query = reportQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if !query.isEmpty {
+            list = list.filter { finding in
+                finding.path.lowercased().contains(query) ||
+                    finding.category.lowercased().contains(query) ||
+                    finding.reasons.contains(where: { $0.lowercased().contains(query) })
+            }
+        }
+        return list
+    }
+
+    private func buildShortSummary() -> String {
+        var lines: [String] = []
+        lines.append("TRACE 3.3.2 — краткая сводка")
+        lines.append("Файлов проверено: \(filesScanned), папок: \(dirsScanned)")
+        lines.append("Находок: \(visibleFindings.count), слабых скрыто: \(hiddenWeakCount)")
+        if visibleFindings.isEmpty {
+            lines.append("Статус: ЧИСТО")
+        } else {
+            var byCategory: [String: Int] = [:]
+            for finding in visibleFindings {
+                byCategory[finding.category, default: 0] += 1
+            }
+            for (category, count) in byCategory.sorted(by: { $0.value > $1.value }) {
+                lines.append("• \(category): \(count)")
+            }
+            let strongCount = visibleFindings.filter { !$0.weak }.count
+            lines.append("Сильных: \(strongCount), слабых: \(visibleFindings.count - strongCount)")
+        }
+        lines.append("Личные пути скрыты.")
+        return lines.joined(separator: "\n")
+    }
+
     private var hiddenWeakCount: Int {
         showWeak ? 0 : currentFindings.filter { $0.weak }.count
     }
@@ -1437,6 +1595,7 @@ struct ContentView: View {
 
     private func stopScan() {
         guard heroState == .scanning else { return }
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
         scanTask?.cancel()
         scanTask = nil
         realControl?.cancel()
@@ -1531,6 +1690,7 @@ struct ContentView: View {
             return
         }
 
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         let control = ScanControl()
         realControl = control
         realFindings = []
@@ -1595,6 +1755,7 @@ struct ContentView: View {
         currentPath = "Завершено: \(outcome.rootLabel)"
         let visible = showWeak ? outcome.findings : outcome.findings.filter { !$0.weak }
         heroState = visible.isEmpty ? .clean : .found
+        UINotificationFeedbackGenerator().notificationOccurred(visible.isEmpty ? .success : .warning)
 
         if outcome.filesScanned == 0 {
             showToast("Файлы не найдены. Выбери папку или добавь файлы в TRACE Demo через «Файлы».")
@@ -1685,7 +1846,7 @@ struct ContentView: View {
 
     private func buildReport() -> String {
         var lines: [String] = []
-        lines.append("=== TRACE 3.3.1 (сборка 331) — iOS ===")
+        lines.append("=== TRACE 3.3.2 (сборка 332) — iOS ===")
         if visibleFindings.isEmpty {
             lines.append("Статус: ЧИСТО")
         } else {
@@ -1797,6 +1958,12 @@ private final class ScanControl {
             Thread.sleep(forTimeInterval: 0.08)
         }
     }
+}
+
+private enum ReportFilter: String, CaseIterable {
+    case all = "Все"
+    case strong = "Сильные"
+    case weak = "Слабые"
 }
 
 private struct DocItem: Identifiable {
