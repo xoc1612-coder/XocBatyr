@@ -206,9 +206,7 @@ struct ContentView: View {
     @State private var windowsArtifacts = false
     @State private var allExtensions = false
     @State private var scanSource: ScanSource = .files
-    @State private var isImportingFolder = false
-    @State private var isImportingFiles = false
-    @StateObject private var copyPicker = FileCopyPickerHost()
+    @StateObject private var pickerHost = DocumentPickerHost()
     @State private var pickerNote = ""
     @State private var traceDemoItems: [DocItem] = []
     @State private var selectedURLs: [URL] = []
@@ -250,31 +248,8 @@ struct ContentView: View {
             pickerNote = "Открыто: \(url.path)"
             applySelection([url])
         }
-        .fileImporter(
-            isPresented: $isImportingFolder,
-            allowedContentTypes: [.folder],
-            allowsMultipleSelection: false
-        ) { result in
-            switch result {
-            case .success(let urls):
-                pickerNote = "Получено URL: \(urls.map { $0.path }.joined(separator: ", "))"
-                applySelection(urls)
-            case .failure(let error):
-                pickerNote = "Ошибка: \(error.localizedDescription)"
-            }
-        }
-        .fileImporter(
-            isPresented: $isImportingFiles,
-            allowedContentTypes: [.item],
-            allowsMultipleSelection: true
-        ) { result in
-            switch result {
-            case .success(let urls):
-                pickerNote = "Получено файлов: \(urls.count)"
-                applySelection(urls)
-            case .failure(let error):
-                pickerNote = "Ошибка: \(error.localizedDescription)"
-            }
+        .onChange(of: showWeak) { _ in
+            syncHeroWithFindings()
         }
     }
 
@@ -935,7 +910,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 14) {
                 screenHeader(
                     title: "Отчёт",
-                    subtitle: "Находки текущего демо-сеанса.",
+                    subtitle: scanSource == .files ? "Находки проверки файлов." : "Находки текущего демо-сеанса.",
                     date: dateLabel
                 )
 
@@ -1020,7 +995,7 @@ struct ContentView: View {
     private var reportSummary: some View {
         HStack(spacing: 8) {
             summaryTile(value: "\(visibleFindings.count)", label: "Находок", tone: colorDanger)
-            summaryTile(value: "742", label: "Файлов", tone: colorText)
+            summaryTile(value: "\(filesScanned)", label: "Файлов", tone: colorText)
             summaryTile(value: formatDuration(elapsed), label: "Время", tone: colorText)
         }
     }
@@ -1126,7 +1101,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 14) {
                 screenHeader(
                     title: "О сканере",
-                    subtitle: "Trace 3.2.7 · iOS-демо.",
+                    subtitle: "Trace 3.2.8 · iOS-демо.",
                     date: nil
                 )
 
@@ -1151,7 +1126,7 @@ struct ContentView: View {
                 infoCard(
                     icon: "info.circle",
                     title: "Версия",
-                    text: "TRACE 3.2.7 (сборка 327) · iOS · реальный скан выбранных файлов + демо-режим."
+                    text: "TRACE 3.2.8 (сборка 328) · iOS · реальный скан выбранных файлов + демо-режим."
                 )
             }
             .padding(.horizontal, 16)
@@ -1545,7 +1520,7 @@ struct ContentView: View {
             for: .documentDirectory,
             in: .userDomainMask
         ).first
-        var roots = effectiveRoots(selectedURLs)
+        var roots = selectedURLs
         if roots.isEmpty, let documents {
             roots = [documents]
             refreshTraceDemo()
@@ -1617,7 +1592,8 @@ struct ContentView: View {
             : 0
         progress = 1
         currentPath = "Завершено: \(outcome.rootLabel)"
-        heroState = outcome.findings.isEmpty ? .clean : .found
+        let visible = showWeak ? outcome.findings : outcome.findings.filter { !$0.weak }
+        heroState = visible.isEmpty ? .clean : .found
 
         if outcome.filesScanned == 0 {
             showToast("Файлы не найдены. Выбери папку или добавь файлы в TRACE Demo через «Файлы».")
@@ -1658,20 +1634,23 @@ struct ContentView: View {
     }
 
     private func openImporter(folder: Bool) {
-        if folder {
-            pickerNote = "Открываю пикер папки: зайди в нужную папку и нажми «Открыть»."
-            isImportingFolder = true
-            return
-        }
-
-        pickerNote = "Открываю пикер файлов (копия в приложение)…"
-        copyPicker.onPick = { urls in
-            pickerNote = "Скопировано файлов: \(urls.count)"
+        pickerNote = folder
+            ? "Открываю пикер папки: зайди в нужную папку и нажми «Открыть»."
+            : "Открываю пикер файлов (копия в приложение)…"
+        pickerHost.onPick = { urls in
+            if folder {
+                pickerNote = "Получена папка: \(urls.map { $0.lastPathComponent }.joined(separator: ", "))"
+            } else {
+                pickerNote = "Скопировано файлов: \(urls.count)"
+            }
             applySelection(urls)
         }
-        if !copyPicker.present() {
-            pickerNote = "Не удалось открыть пикер файлов, пробую стандартный…"
-            isImportingFiles = true
+        pickerHost.onCancel = {
+            pickerNote = "Выбор отменён."
+        }
+        if !pickerHost.present(folder: folder) {
+            pickerNote = "Не удалось открыть пикер: нет активного окна."
+            showToast("Не удалось открыть пикер")
         }
     }
 
@@ -1697,49 +1676,15 @@ struct ContentView: View {
         showToast("Выбрано: \(selectedLabel)")
     }
 
-    private func effectiveRoots(_ urls: [URL]) -> [URL] {
-        guard let first = urls.first else { return [] }
-        let fm = FileManager.default
-
-        var started: [URL] = []
-        for url in urls {
-            if url.startAccessingSecurityScopedResource() {
-                started.append(url)
-            }
-        }
-        defer {
-            for url in started {
-                url.stopAccessingSecurityScopedResource()
-            }
-        }
-
-        var isDir: ObjCBool = false
-        let filesOnly = urls.allSatisfy { url in
-            if let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory {
-                return !isDirectory
-            }
-            return fm.fileExists(atPath: url.path, isDirectory: &isDir) && !isDir.boolValue
-        }
-        guard filesOnly else { return urls }
-
-        let parent = first.deletingLastPathComponent()
-        let sameParent = urls.allSatisfy { $0.deletingLastPathComponent() == parent }
-        guard sameParent else { return urls }
-
-        let granted = parent.startAccessingSecurityScopedResource()
-        let readable = (try? fm.contentsOfDirectory(atPath: parent.path)) != nil
-        if granted {
-            parent.stopAccessingSecurityScopedResource()
-        }
-        if readable {
-            return urls + [parent]
-        }
-        return urls
+    private func syncHeroWithFindings() {
+        guard scanSource == .files else { return }
+        guard heroState == .found || heroState == .clean else { return }
+        heroState = visibleFindings.isEmpty ? .clean : .found
     }
 
     private func buildReport() -> String {
         var lines: [String] = []
-        lines.append("=== TRACE 3.2.7 (сборка 327) — iOS ===")
+        lines.append("=== TRACE 3.2.8 (сборка 328) — iOS ===")
         if visibleFindings.isEmpty {
             lines.append("Статус: ЧИСТО")
         } else {
@@ -1873,12 +1818,23 @@ private struct DocItem: Identifiable {
     }
 }
 
-private final class FileCopyPickerHost: NSObject, ObservableObject, UIDocumentPickerDelegate {
+private final class DocumentPickerHost: NSObject, ObservableObject, UIDocumentPickerDelegate {
     var onPick: (([URL]) -> Void)?
+    var onCancel: (() -> Void)?
 
-    func present() -> Bool {
-        let controller = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
-        controller.allowsMultipleSelection = true
+    func present(folder: Bool) -> Bool {
+        let controller: UIDocumentPickerViewController
+        if folder {
+            controller = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
+            controller.allowsMultipleSelection = false
+            controller.directoryURL = FileManager.default.urls(
+                for: .documentDirectory,
+                in: .userDomainMask
+            ).first
+        } else {
+            controller = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
+            controller.allowsMultipleSelection = true
+        }
         controller.delegate = self
         controller.shouldShowFileExtensions = true
         guard let top = Self.topViewController() else { return false }
@@ -1888,6 +1844,10 @@ private final class FileCopyPickerHost: NSObject, ObservableObject, UIDocumentPi
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         onPick?(urls)
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        onCancel?()
     }
 
     private static func topViewController() -> UIViewController? {
@@ -2048,16 +2008,26 @@ private enum IOSScanner {
                     control.waitIfPaused()
                     if control.isCancelled { break }
 
-                    guard let children = try? fm.contentsOfDirectory(
-                        at: currentDir,
-                        includingPropertiesForKeys: keys,
-                        options: []
-                    ) else {
+                    var children: [URL]?
+                    var coordError: NSError?
+                    NSFileCoordinator().coordinate(
+                        readingItemAt: currentDir,
+                        options: [],
+                        error: &coordError
+                    ) { coordinatedURL in
+                        children = try? fm.contentsOfDirectory(
+                            at: coordinatedURL,
+                            includingPropertiesForKeys: keys,
+                            options: []
+                        )
+                    }
+
+                    guard let childURLs = children else {
                         errors += 1
                         continue
                     }
 
-                    for url in children {
+                    for url in childURLs {
                         if control.isCancelled { break }
                         let itemValues = try? url.resourceValues(forKeys: keySet)
                         if itemValues?.isDirectory == true {
@@ -2170,7 +2140,13 @@ private enum IOSScanner {
         var reasons = nameEvidence.reasons
         var family = nameEvidence.family
 
-        if ext == "exe" || ext == "dll" {
+        if ext == "ipa" || ext == "apk" || ext == "zip" {
+            if let archive = analyzeArchive(url: url) {
+                score += archive.score
+                reasons.append(contentsOf: archive.reasons)
+                if family == nil { family = archive.family }
+            }
+        } else if ext == "exe" || ext == "dll" {
             if let data = readPrefix(url: url, limit: maxPEBytes) {
                 let binary = analyzeBinary(data)
                 score += binary.score
@@ -2228,6 +2204,7 @@ private enum IOSScanner {
             case "exe", "dll": category = "PE-файл"
             case "lua", "luau": category = "Lua/Luau"
             case "json": category = "JSON-конфиг"
+            case "ipa", "apk", "zip": category = "Архив"
             default: category = "Файл"
             }
         }
@@ -2348,6 +2325,116 @@ private enum IOSScanner {
         score += min(apiScore, 30)
 
         return (score, unique(reasons), family)
+    }
+
+    private static let maxArchiveListingBytes = 2 * 1024 * 1024
+
+    private static func analyzeArchive(
+        url: URL
+    ) -> (score: Int, reasons: [String], family: String?)? {
+        guard let names = archiveEntryNames(url: url), !names.isEmpty else { return nil }
+
+        var score = 0
+        var reasons: [String] = ["Архив: \(names.count) записей"]
+        var family: String?
+
+        let filtered = names.filter { !$0.lowercased().contains("libswift") }
+        let joined = filtered.joined(separator: "\n").lowercased()
+
+        for item in families where family == nil {
+            if item.tokens.contains(where: { joined.contains($0) }) {
+                family = item.name
+                score += 30
+                reasons.append("Архив: \(item.name)")
+            }
+        }
+
+        let luaCount = filtered.filter {
+            let lower = $0.lowercased()
+            return lower.hasSuffix(".lua") || lower.hasSuffix(".luau")
+        }.count
+        if luaCount > 0 {
+            score += luaCount >= 3 ? 25 : 15
+            reasons.append("Архив: Lua-скриптов \(luaCount)")
+        }
+        if joined.contains("autoexec") {
+            score += 12
+            reasons.append("Архив: autoexec")
+        }
+        if joined.contains("/workspace/") {
+            score += 8
+            reasons.append("Архив: workspace")
+        }
+        if joined.contains("roblox") {
+            score += 6
+            reasons.append("Архив: Roblox-клиент")
+        }
+
+        let total = min(60, score)
+        if total < 15 { return nil }
+        return (total, unique(reasons), family)
+    }
+
+    private static func archiveEntryNames(url: URL, limit: Int = 500) -> [String]? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let fileSize = try? handle.seekToEnd(), fileSize >= 22 else { return nil }
+
+        let tailSize = min(fileSize, 66_000)
+        guard (try? handle.seek(toOffset: fileSize - tailSize)) != nil,
+              let tail = try? handle.read(upToCount: Int(tailSize)) else { return nil }
+
+        func u16(_ data: Data, _ offset: Int) -> Int {
+            let start = data.startIndex + offset
+            guard offset >= 0, start + 2 <= data.endIndex else { return 0 }
+            return Int(data[start]) | (Int(data[start + 1]) << 8)
+        }
+        func u32(_ data: Data, _ offset: Int) -> Int {
+            let start = data.startIndex + offset
+            guard offset >= 0, start + 4 <= data.endIndex else { return 0 }
+            return Int(data[start])
+                | (Int(data[start + 1]) << 8)
+                | (Int(data[start + 2]) << 16)
+                | (Int(data[start + 3]) << 24)
+        }
+
+        var eocd = -1
+        var index = tail.count - 22
+        while index >= 0 {
+            let p = tail.startIndex + index
+            if tail[p] == 0x50, tail[p + 1] == 0x4B, tail[p + 2] == 0x05, tail[p + 3] == 0x06 {
+                eocd = index
+                break
+            }
+            index -= 1
+        }
+        guard eocd >= 0 else { return nil }
+
+        let cdSize = u32(tail, eocd + 12)
+        let cdOffset = u32(tail, eocd + 16)
+        guard cdSize > 0, cdOffset > 0, cdOffset < Int(fileSize) else { return nil }
+
+        guard (try? handle.seek(toOffset: UInt64(cdOffset))) != nil,
+              let cd = try? handle.read(upToCount: min(cdSize, maxArchiveListingBytes)) else { return nil }
+
+        var names: [String] = []
+        var pos = 0
+        while pos + 46 <= cd.count, names.count < limit {
+            let start = cd.startIndex + pos
+            guard cd[start] == 0x50, cd[start + 1] == 0x4B, cd[start + 2] == 0x01, cd[start + 3] == 0x02 else { break }
+            let nameLen = u16(cd, pos + 28)
+            let extraLen = u16(cd, pos + 30)
+            let commentLen = u16(cd, pos + 32)
+            let nameStart = pos + 46
+            let nameEnd = nameStart + nameLen
+            guard nameLen > 0, nameEnd <= cd.count else { break }
+            let slice = cd.subdata(in: (cd.startIndex + nameStart)..<(cd.startIndex + nameEnd))
+            if let name = String(data: slice, encoding: .utf8) ?? String(data: slice, encoding: .isoLatin1) {
+                names.append(name)
+            }
+            pos = nameEnd + extraLen + commentLen
+        }
+        return names.isEmpty ? nil : names
     }
 
     private static func isDeletedPath(_ lowerPath: String) -> Bool {
