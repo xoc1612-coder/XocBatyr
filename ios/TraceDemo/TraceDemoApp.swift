@@ -1102,7 +1102,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 14) {
                 screenHeader(
                     title: "О сканере",
-                    subtitle: "Trace 3.3.0 · iOS-демо.",
+                    subtitle: "Trace 3.3.1 · iOS-демо.",
                     date: nil
                 )
 
@@ -1127,7 +1127,7 @@ struct ContentView: View {
                 infoCard(
                     icon: "info.circle",
                     title: "Версия",
-                    text: "TRACE 3.3.0 (сборка 330) · iOS · реальный скан выбранных файлов + демо-режим."
+                    text: "TRACE 3.3.1 (сборка 331) · iOS · реальный скан выбранных файлов + демо-режим."
                 )
             }
             .padding(.horizontal, 16)
@@ -1685,7 +1685,7 @@ struct ContentView: View {
 
     private func buildReport() -> String {
         var lines: [String] = []
-        lines.append("=== TRACE 3.3.0 (сборка 330) — iOS ===")
+        lines.append("=== TRACE 3.3.1 (сборка 331) — iOS ===")
         if visibleFindings.isEmpty {
             lines.append("Статус: ЧИСТО")
         } else {
@@ -1973,6 +1973,14 @@ private enum IOSScanner {
         ("executor", 12),
         ("injector", 12),
         ("exploit", 10),
+        ("speed hack", 15),
+        ("walkspeed", 12),
+        ("jumppower", 12),
+        ("infinite jump", 12),
+        ("fly hack", 12),
+        ("noclip", 10),
+        ("god mode", 12),
+        ("aimbot", 12),
         ("script", 5)
     ]
 
