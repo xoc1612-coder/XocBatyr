@@ -42,6 +42,7 @@ import java.io.File
 import java.util.ArrayDeque
 import java.util.Calendar
 import java.util.Locale
+import java.util.zip.ZipFile
 import kotlin.math.sin
 
 class MainActivity : Activity() {
@@ -261,7 +262,7 @@ class MainActivity : Activity() {
 
             addView(
                 TextView(this@MainActivity).apply {
-                    text = "3.3.2"
+                    text = "3.3.3"
                     textSize = 10f
                     typeface = Typeface.DEFAULT_BOLD
                     setTextColor(ACCENT)
@@ -944,7 +945,7 @@ class MainActivity : Activity() {
         page.addView(
             screenHeader(
                 "О сканере",
-                "Trace 3.3.2 · Android"
+                "Trace 3.3.3 · Android"
             )
         )
         page.addView(newSpacer(12))
@@ -983,7 +984,7 @@ class MainActivity : Activity() {
             buildInfoCard(
                 "ⓘ",
                 "Версия",
-                "TRACE 3.3.2 · телефонный интерфейс с нижней навигацией, отдельными вкладками отчёта и информации."
+                "TRACE 3.3.3 · телефонный интерфейс с нижней навигацией, отдельными вкладками отчёта и информации."
             ),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
         )
@@ -2366,8 +2367,8 @@ class MainActivity : Activity() {
         var category = "Файл"
 
         when (ext) {
-            "exe", "dll" -> {
-                category = "PE"
+            "exe", "dll", "dylib", "so" -> {
+                category = if (ext == "exe" || ext == "dll") "PE" else "Библиотека"
                 val pe = analyzePe(file)
                 score += pe.score
                 reasons.addAll(pe.reasons)
@@ -2380,6 +2381,15 @@ class MainActivity : Activity() {
                     val textScore = scoreText(text, TEXT_PATTERNS, category)
                     score += textScore.first
                     reasons.addAll(textScore.second)
+                    val lower = text.lowercase(Locale.ROOT)
+                    if (lower.contains("\u001blua") || lower.contains("luau")) {
+                        score += 12
+                        reasons.add("Lua/Luau: байткод или окружение")
+                    }
+                    if (lower.split("\\x").size > 40) {
+                        score += 12
+                        reasons.add("Обфускация Lua (много \\x-последовательностей)")
+                    }
                 }
             }
             "json" -> {
@@ -2390,6 +2400,34 @@ class MainActivity : Activity() {
                     val jsonScore = scoreJson(text)
                     score += jsonScore.first
                     reasons.addAll(jsonScore.second)
+                }
+            }
+            "ipa", "apk", "zip" -> {
+                category = "Архив"
+                val archive = analyzeArchive(file)
+                score += archive.first
+                reasons.addAll(archive.second)
+            }
+            "plist", "txt", "cfg", "ini", "xml", "log", "md", "sh", "bat", "cmd", "ps1", "rbxlx", "rbxmx" -> {
+                category = if (ext == "plist") "Plist" else "Текст"
+                val bytes = readPrefix(file, 256 * 1024)
+                if (bytes != null) {
+                    val text = String(bytes, Charsets.UTF_8) + "\n" +
+                        String(bytes, Charsets.ISO_8859_1) + "\n" +
+                        String(bytes, Charsets.UTF_16BE)
+                    val textScore = scoreText(text, TEXT_PATTERNS, category)
+                    score += textScore.first
+                    reasons.addAll(textScore.second)
+                }
+            }
+            "rbxl", "rbxm" -> {
+                category = "Roblox-модель"
+                val bytes = readPrefix(file, 512 * 1024)
+                if (bytes != null) {
+                    val text = String(bytes, Charsets.ISO_8859_1).lowercase(Locale.ROOT)
+                    val textScore = scoreText(text, TEXT_PATTERNS, "Модель")
+                    score += textScore.first
+                    reasons.addAll(textScore.second)
                 }
             }
         }
@@ -2539,6 +2577,117 @@ class MainActivity : Activity() {
                     values.add(value.toString().lowercase(Locale.ROOT))
                 }
             }
+        }
+    }
+
+    private fun analyzeArchive(file: File): Pair<Int, List<String>> {
+        var score = 0
+        val reasons = linkedSetOf<String>()
+        try {
+            ZipFile(file).use { zip ->
+                val names = ArrayList<String>()
+                val list = zip.entries()
+                while (list.hasMoreElements() && names.size < 4000) {
+                    names.add(list.nextElement().name)
+                }
+                if (names.isEmpty()) return Pair(0, emptyList())
+                reasons.add("Архив: ${names.size} записей")
+
+                var luaCount = 0
+                val dylibs = ArrayList<String>()
+                var plistName: String? = null
+                for (name in names) {
+                    val lower = name.lowercase(Locale.ROOT)
+                    if (lower.endsWith(".lua") || lower.endsWith(".luau")) luaCount++
+                    if (lower.endsWith(".dylib") && !isSystemDylib(lower) && dylibs.size < 4) {
+                        dylibs.add(lower.substringAfterLast('/'))
+                    }
+                    if (lower.startsWith("payload/") && lower.endsWith(".app/info.plist")) {
+                        plistName = name
+                    }
+                }
+
+                val joined = names
+                    .filter { !it.lowercase(Locale.ROOT).contains("libswift") }
+                    .joinToString("\n")
+                val nameScore = scoreText(joined, TEXT_PATTERNS, "Архив")
+                score += nameScore.first.coerceAtMost(60)
+                reasons.addAll(nameScore.second.take(6))
+
+                if (plistName != null) {
+                    val plist = readZipEntry(zip, plistName, 256 * 1024)
+                    if (plist != null) {
+                        val plistText = String(plist, Charsets.ISO_8859_1) + "\n" +
+                            String(plist, Charsets.UTF_16BE) + "\n" +
+                            String(plist, Charsets.UTF_16LE)
+                        val infoScore = scoreText(plistText, TEXT_PATTERNS, "Info.plist")
+                        score += infoScore.first.coerceAtMost(40)
+                        reasons.addAll(infoScore.second.take(5))
+                        if (plistText.lowercase(Locale.ROOT).contains("com.roblox")) {
+                            score += 10
+                            reasons.add("Info.plist: com.roblox")
+                        }
+                    }
+                }
+
+                if (dylibs.isNotEmpty()) {
+                    score += 20
+                    reasons.add("Встроенные dylib: ${dylibs.joinToString(", ")}")
+                }
+                if (luaCount > 0) {
+                    score += if (luaCount >= 3) 25 else 15
+                    reasons.add("Архив: Lua-скриптов $luaCount")
+                }
+
+                var scannedLua = 0
+                for (name in names) {
+                    if (scannedLua >= 3) break
+                    val lower = name.lowercase(Locale.ROOT)
+                    if (!lower.endsWith(".lua") && !lower.endsWith(".luau")) continue
+                    val bytes = readZipEntry(zip, name, 128 * 1024) ?: continue
+                    scannedLua++
+                    val textScore = scoreText(String(bytes, Charsets.UTF_8), TEXT_PATTERNS, "Lua в архиве")
+                    score += (textScore.first / 2).coerceAtMost(30)
+                    reasons.addAll(textScore.second.take(3))
+                }
+
+                val joinedLower = joined.lowercase(Locale.ROOT)
+                if (joinedLower.contains("embedded.mobileprovision")) {
+                    reasons.add("Архив: sideload-приложение")
+                }
+                if (joinedLower.contains("androidmanifest.xml")) {
+                    reasons.add("Архив: APK-пакет")
+                }
+            }
+        } catch (e: Exception) {
+            return Pair(score.coerceIn(0, 100), reasons.toList())
+        }
+        return Pair(score.coerceIn(0, 100), reasons.toList())
+    }
+
+    private fun isSystemDylib(lower: String): Boolean {
+        val base = lower.substringAfterLast('/')
+        return base.startsWith("libswift") || base.startsWith("libobjc") || base.startsWith("libc++") ||
+            base.startsWith("libsystem") || base.startsWith("libxpc")
+    }
+
+    private fun readZipEntry(zip: ZipFile, name: String, maxBytes: Int): ByteArray? {
+        return try {
+            val entry = zip.getEntry(name) ?: return null
+            zip.getInputStream(entry).use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(16 * 1024)
+                var total = 0
+                while (total < maxBytes) {
+                    val read = input.read(buffer, 0, minOf(buffer.size, maxBytes - total))
+                    if (read <= 0) break
+                    out.write(buffer, 0, read)
+                    total += read
+                }
+                out.toByteArray()
+            }
+        } catch (e: Exception) {
+            null
         }
     }
 
@@ -2755,7 +2904,7 @@ class MainActivity : Activity() {
 
         val sb = StringBuilder()
 
-        sb.appendLine("=== TRACE 3.3.2 ===")
+        sb.appendLine("=== TRACE 3.3.3 ===")
         sb.appendLine("Корень: ${result.rootPath}")
         sb.appendLine("Файлов проверено: ${result.filesScanned}")
         sb.appendLine("Папок проверено: ${result.dirsScanned}")
@@ -2856,7 +3005,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("О сканере")
             .setMessage(
-                "Trace 3.3.2 — локальная read-only проверка.\n\n" +
+                "Trace 3.3.3 — локальная read-only проверка.\n\n" +
                     "Анализирует PE-заголовки и импорты EXE/DLL, бинарные паттерны, скрипты Lua/Luau и JSON-конфигурации, проверяет установленные пакеты и ищет Roblox-клоны. Каждой находке даёт оценку от 0 до 100. Не изменяет файлы, не использует root и не выходит в сеть.\n\n" +
                     "Отчёт можно скопировать кнопкой в разделе «Отчёт»."
             )
@@ -3003,7 +3152,19 @@ class MainActivity : Activity() {
             "executor" to 24,
             "injector" to 20,
             "exploit" to 14,
-            "cheat" to 10
+            "cheat" to 10,
+            "script-ware" to 22,
+            "scriptware" to 22,
+            "cryptic" to 20,
+            "opiumware" to 20,
+            "evelyn" to 16,
+            "speed hack" to 16,
+            "key system" to 16,
+            ".ipa" to 4,
+            ".dylib" to 8,
+            "mod menu" to 20,
+            "infinite yield" to 20,
+            "rayfield" to 14
         )
 
         private val PACKAGE_WEIGHTS = linkedMapOf(
@@ -3083,7 +3244,52 @@ class MainActivity : Activity() {
             "hydrogen" to 12,
             "vegax" to 12,
             "trigon" to 12,
-            "evon" to 12
+            "evon" to 12,
+            "speed hack" to 16,
+            "walkspeed" to 12,
+            "jumppower" to 12,
+            "infinite jump" to 12,
+            "fly hack" to 12,
+            "noclip" to 10,
+            "god mode" to 12,
+            "aimbot" to 12,
+            "script_key" to 14,
+            "scriptkey" to 12,
+            "key system" to 12,
+            "keysystem" to 12,
+            "hwid" to 10,
+            "getgc" to 10,
+            "getinstances" to 10,
+            "getnilinstances" to 10,
+            "getloadedmodules" to 10,
+            "getactors" to 10,
+            "getcustomasset" to 12,
+            "secure_call" to 10,
+            "getscriptclosure" to 10,
+            "getscriptbytecode" to 12,
+            "lz4compress" to 10,
+            "lz4decompress" to 10,
+            "firesignal" to 10,
+            "fireclickdetector" to 10,
+            "setrawmetatable" to 12,
+            "isreadonly" to 10,
+            "make_writeable" to 12,
+            "getnamecallmethod" to 10,
+            "setnamecallmethod" to 12,
+            "getsenv" to 12,
+            "iscclosure" to 10,
+            "newcclosure" to 10,
+            "syn.request" to 8,
+            "webhook" to 14,
+            "discord.com/api/webhooks" to 20,
+            "script-ware" to 14,
+            "scriptware" to 14,
+            "cryptic" to 12,
+            "opiumware" to 12,
+            "evelyn" to 10,
+            "rayfield" to 12,
+            "infinite yield" to 16,
+            "owlhub" to 14
         )
 
         private val BINARY_PATTERNS = linkedMapOf(
@@ -3116,7 +3322,18 @@ class MainActivity : Activity() {
             "trigon" to 12,
             "evon" to 12,
             "script hub" to 12,
-            "scripthub" to 12
+            "scripthub" to 12,
+            "mobilesubstrate" to 12,
+            "substrate" to 10,
+            "cydia" to 8,
+            "frida" to 10,
+            "dobby" to 10,
+            "ellekit" to 8,
+            "libhooker" to 8,
+            "getrawmetatable" to 16,
+            "setreadonly" to 12,
+            "firetouchinterest" to 12,
+            "queue_on_teleport" to 12
         )
 
         private val IMPORT_WEIGHTS = linkedMapOf(

@@ -1199,7 +1199,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 14) {
                 screenHeader(
                     title: "О сканере",
-                    subtitle: "Trace 3.3.2 · iOS-демо.",
+                    subtitle: "Trace 3.3.3 · iOS-демо.",
                     date: nil
                 )
 
@@ -1242,7 +1242,7 @@ struct ContentView: View {
                 infoCard(
                     icon: "info.circle",
                     title: "Версия",
-                    text: "TRACE 3.3.2 (сборка 332) · iOS · реальный скан выбранных файлов + демо-режим."
+                    text: "TRACE 3.3.3 (сборка 333) · iOS · реальный скан выбранных файлов + демо-режим."
                 )
             }
             .padding(.horizontal, 16)
@@ -1479,7 +1479,7 @@ struct ContentView: View {
 
     private func buildShortSummary() -> String {
         var lines: [String] = []
-        lines.append("TRACE 3.3.2 — краткая сводка")
+        lines.append("TRACE 3.3.3 — краткая сводка")
         lines.append("Файлов проверено: \(filesScanned), папок: \(dirsScanned)")
         lines.append("Находок: \(visibleFindings.count), слабых скрыто: \(hiddenWeakCount)")
         if visibleFindings.isEmpty {
@@ -1846,7 +1846,7 @@ struct ContentView: View {
 
     private func buildReport() -> String {
         var lines: [String] = []
-        lines.append("=== TRACE 3.3.2 (сборка 332) — iOS ===")
+        lines.append("=== TRACE 3.3.3 (сборка 333) — iOS ===")
         if visibleFindings.isEmpty {
             lines.append("Статус: ЧИСТО")
         } else {
@@ -2076,7 +2076,11 @@ private enum IOSScanner {
         Family(name: "Script-Ware", tokens: ["script-ware", "scriptware"], nameScore: 40, contentScore: 30),
         Family(name: "Cryptic", tokens: ["cryptic"], nameScore: 35, contentScore: 25),
         Family(name: "Opiumware", tokens: ["opiumware"], nameScore: 35, contentScore: 25),
-        Family(name: "Evelyn", tokens: ["evelyn"], nameScore: 30, contentScore: 20)
+        Family(name: "Evelyn", tokens: ["evelyn"], nameScore: 30, contentScore: 20),
+        Family(name: "Sirius", tokens: ["sirius"], nameScore: 40, contentScore: 30),
+        Family(name: "Owl Hub", tokens: ["owlhub", "owl hub"], nameScore: 30, contentScore: 20),
+        Family(name: "Infinite Yield", tokens: ["infinite yield", "infiniteyield"], nameScore: 30, contentScore: 25),
+        Family(name: "Rayfield", tokens: ["rayfield"], nameScore: 25, contentScore: 25)
     ]
 
     private static let nameTokens: [(String, Int)] = [
@@ -2148,6 +2152,13 @@ private enum IOSScanner {
         ("noclip", 10),
         ("god mode", 12),
         ("aimbot", 12),
+        ("game:httpget", 12),
+        ("game:httppost", 10),
+        ("webhook", 14),
+        ("discord.com/api/webhooks", 20),
+        ("iscclosure", 10),
+        ("newcclosure", 10),
+        ("syn.request", 8),
         ("script", 5)
     ]
 
@@ -2374,7 +2385,7 @@ private enum IOSScanner {
                 reasons.append(contentsOf: archive.reasons)
                 if family == nil { family = archive.family }
             }
-        } else if ext == "exe" || ext == "dll" || ext == "dylib" || ext == "so" {
+        } else if ext == "exe" || ext == "dll" || ext == "dylib" || ext == "so" || ext == "rbxl" || ext == "rbxm" {
             if let data = readPrefix(url: url, limit: maxPEBytes) {
                 let binary = analyzeBinary(data)
                 score += binary.score
@@ -2398,7 +2409,7 @@ private enum IOSScanner {
         } else if ext == "lua" || ext == "luau" || ext == "json" ||
                     ext == "txt" || ext == "cfg" || ext == "ini" || ext == "xml" ||
                     ext == "log" || ext == "md" || ext == "sh" || ext == "bat" ||
-                    ext == "cmd" || ext == "ps1" {
+                    ext == "cmd" || ext == "ps1" || ext == "rbxlx" || ext == "rbxmx" {
             if let data = readPrefix(url: url, limit: maxTextBytes),
                let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) {
                 let content = analyzeText(text)
@@ -2532,6 +2543,11 @@ private enum IOSScanner {
         if lower.contains("\u{1B}lua") || lower.contains("\\x1b") || lower.contains("luau") {
             score += 12
             reasons.append("Lua/Luau-байткод или окружение")
+        }
+
+        if text.components(separatedBy: "\\x").count > 40 {
+            score += 12
+            reasons.append("Обфускация Lua (много \\x-последовательностей)")
         }
 
         if lower.contains("http://") || lower.contains("https://") {
