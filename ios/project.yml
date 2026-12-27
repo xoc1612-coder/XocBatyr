@@ -18,8 +18,8 @@ targets:
       path: TraceDemo/Info.plist
       properties:
         CFBundleDisplayName: "TRACE Demo"
-        CFBundleShortVersionString: "3.2.5"
-        CFBundleVersion: "325"
+        CFBundleShortVersionString: "3.2.6"
+        CFBundleVersion: "326"
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         UIApplicationSceneManifest:
@@ -37,8 +37,8 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGNING_ALLOWED: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
-        MARKETING_VERSION: "3.2.5"
-        CURRENT_PROJECT_VERSION: "325"
+        MARKETING_VERSION: "3.2.6"
+        CURRENT_PROJECT_VERSION: "326"
 
 schemes:
   TraceDemo:

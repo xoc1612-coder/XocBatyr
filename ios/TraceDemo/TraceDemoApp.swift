@@ -252,10 +252,10 @@ struct ContentView: View {
         ) { result in
             switch result {
             case .success(let urls):
-                pickerNote = ""
+                pickerNote = "Получено URL: \(urls.map { $0.path }.joined(separator: ", "))"
                 applySelection(urls)
             case .failure(let error):
-                pickerNote = "Ошибка выбора папки: \(error.localizedDescription)"
+                pickerNote = "Ошибка: \(error.localizedDescription)"
             }
         }
         .fileImporter(
@@ -265,10 +265,10 @@ struct ContentView: View {
         ) { result in
             switch result {
             case .success(let urls):
-                pickerNote = ""
+                pickerNote = "Получено файлов: \(urls.count)"
                 applySelection(urls)
             case .failure(let error):
-                pickerNote = "Ошибка выбора файлов: \(error.localizedDescription)"
+                pickerNote = "Ошибка: \(error.localizedDescription)"
             }
         }
     }
@@ -1121,7 +1121,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 14) {
                 screenHeader(
                     title: "О сканере",
-                    subtitle: "Trace 3.2.5 · iOS-демо.",
+                    subtitle: "Trace 3.2.6 · iOS-демо.",
                     date: nil
                 )
 
@@ -1146,7 +1146,7 @@ struct ContentView: View {
                 infoCard(
                     icon: "info.circle",
                     title: "Версия",
-                    text: "TRACE 3.2.5 (сборка 325) · iOS · реальный скан выбранных файлов + демо-режим."
+                    text: "TRACE 3.2.6 (сборка 326) · iOS · реальный скан выбранных файлов + демо-режим."
                 )
             }
             .padding(.horizontal, 16)
@@ -1703,7 +1703,10 @@ struct ContentView: View {
 
         var isDir: ObjCBool = false
         let filesOnly = urls.allSatisfy { url in
-            fm.fileExists(atPath: url.path, isDirectory: &isDir) && !isDir.boolValue
+            if let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory {
+                return !isDirectory
+            }
+            return fm.fileExists(atPath: url.path, isDirectory: &isDir) && !isDir.boolValue
         }
         guard filesOnly else { return urls }
 
@@ -1724,7 +1727,7 @@ struct ContentView: View {
 
     private func buildReport() -> String {
         var lines: [String] = []
-        lines.append("=== TRACE 3.2.5 (сборка 325) — iOS ===")
+        lines.append("=== TRACE 3.2.6 (сборка 326) — iOS ===")
         if visibleFindings.isEmpty {
             lines.append("Статус: ЧИСТО")
         } else {
@@ -1991,43 +1994,46 @@ private enum IOSScanner {
             }
 
             var isDirectory: ObjCBool = false
-            guard fm.fileExists(atPath: root.path, isDirectory: &isDirectory) else {
-                errors += 1
-                continue
-            }
-
+            let exists = fm.fileExists(atPath: root.path, isDirectory: &isDirectory)
             let values = try? root.resourceValues(forKeys: keySet)
-            if isDirectory.boolValue || values?.isDirectory == true {
-                guard let enumerator = fm.enumerator(
-                    at: root,
-                    includingPropertiesForKeys: keys,
-                    options: []
-                ) else {
-                    errors += 1
-                    continue
-                }
+            let rootIsDirectory = (exists && isDirectory.boolValue) || values?.isDirectory == true
 
-                for case let url as URL in enumerator {
+            if rootIsDirectory {
+                var stack: [URL] = [root]
+                while let currentDir = stack.popLast() {
                     if control.isCancelled { break }
                     control.waitIfPaused()
                     if control.isCancelled { break }
 
-                    let itemValues = try? url.resourceValues(forKeys: keySet)
-                    if itemValues?.isDirectory == true {
-                        dirs += 1
-                        if let finding = analyzeDirectory(url: url, options: options) {
-                            findings.append(finding)
+                    guard let children = try? fm.contentsOfDirectory(
+                        at: currentDir,
+                        includingPropertiesForKeys: keys,
+                        options: []
+                    ) else {
+                        errors += 1
+                        continue
+                    }
+
+                    for url in children {
+                        if control.isCancelled { break }
+                        let itemValues = try? url.resourceValues(forKeys: keySet)
+                        if itemValues?.isDirectory == true {
+                            dirs += 1
+                            if let finding = analyzeDirectory(url: url, options: options) {
+                                findings.append(finding)
+                            }
+                            report(url.path)
+                            stack.append(url)
+                        } else {
+                            files += 1
+                            if let finding = analyzeFile(url: url, options: options) {
+                                findings.append(finding)
+                            }
+                            report(url.path)
                         }
-                        report(url.path)
-                    } else if itemValues?.isRegularFile == true {
-                        files += 1
-                        if let finding = analyzeFile(url: url, options: options) {
-                            findings.append(finding)
-                        }
-                        report(url.path)
                     }
                 }
-            } else if values?.isRegularFile == true {
+            } else if exists || values?.isRegularFile == true {
                 files += 1
                 if let finding = analyzeFile(url: root, options: options) {
                     findings.append(finding)
