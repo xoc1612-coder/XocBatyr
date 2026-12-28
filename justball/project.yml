@@ -21,8 +21,8 @@ targets:
       path: JustBall/Info.plist
       properties:
         CFBundleDisplayName: "JustBall"
-        CFBundleShortVersionString: "1.0.0"
-        CFBundleVersion: "100"
+        CFBundleShortVersionString: "1.0.1"
+        CFBundleVersion: "101"
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -43,9 +43,9 @@ targets:
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGNING_ALLOWED: NO
-        ASSETCATALOG_COMPILER_APPICON_NAME: ""
-        MARKETING_VERSION: "1.0.0"
-        CURRENT_PROJECT_VERSION: "100"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        MARKETING_VERSION: "1.0.1"
+        CURRENT_PROJECT_VERSION: "101"
 
 schemes:
   JustBall:

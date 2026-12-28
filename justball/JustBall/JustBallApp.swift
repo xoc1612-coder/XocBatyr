@@ -3,8 +3,19 @@ import WebKit
 import Network
 import UIKit
 
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    static var orientationMask: UIInterfaceOrientationMask = .portrait
+
+    func application(_ application: UIApplication,
+                     supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        AppDelegate.orientationMask
+    }
+}
+
 @main
 struct JustBallApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+
     var body: some Scene {
         WindowGroup {
             GameView()
@@ -15,8 +26,30 @@ struct JustBallApp: App {
 }
 
 private struct GameView: UIViewRepresentable {
-    final class Coordinator: NSObject, WKNavigationDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         private let server = LocalServer()
+
+        // Игра просит повернуть экран: матч — горизонтально, меню — вертикально.
+        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.name == "jbOrient", let value = message.body as? String, let web = message.webView else { return }
+            let mask: UIInterfaceOrientationMask = value == "landscape" ? .landscape : .portrait
+            DispatchQueue.main.async { Coordinator.apply(mask, to: web) }
+        }
+
+        private static func apply(_ mask: UIInterfaceOrientationMask, to web: WKWebView) {
+            AppDelegate.orientationMask = mask
+            guard let window = web.window else { return }
+            if #available(iOS 16.0, *) {
+                var controller = window.rootViewController
+                while let presented = controller?.presentedViewController { controller = presented }
+                controller?.setNeedsUpdateOfSupportedInterfaceOrientations()
+                window.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: mask))
+            } else {
+                let target: UIInterfaceOrientation = mask.contains(.landscape) ? .landscapeRight : .portrait
+                UIDevice.current.setValue(target.rawValue, forKey: "orientation")
+                UIViewController.attemptRotationToDeviceOrientation()
+            }
+        }
 
         func attach(to web: WKWebView) {
             server.start { [weak web] port in
@@ -45,6 +78,9 @@ private struct GameView: UIViewRepresentable {
         config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
         config.defaultWebpagePreferences.allowsContentJavaScript = true
+        let controller = WKUserContentController()
+        controller.add(context.coordinator, name: "jbOrient")
+        config.userContentController = controller
         let web = WKWebView(frame: .zero, configuration: config)
         web.scrollView.bounces = false
         web.scrollView.contentInsetAdjustmentBehavior = .never
