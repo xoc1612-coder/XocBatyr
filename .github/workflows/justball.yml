@@ -9,7 +9,7 @@ on:
 
 jobs:
   justball-ipa:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     permissions:
       contents: write
 
