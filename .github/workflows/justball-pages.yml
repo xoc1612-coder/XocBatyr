@@ -1,0 +1,155 @@
+name: Deploy JustBall web (GitHub Pages)
+
+on:
+  push:
+    paths:
+      - "justball/**"
+      - ".github/workflows/justball-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: justball-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build PWA site
+        run: |
+          set -e
+          rm -rf _site && mkdir -p _site
+          cp justball/web/index.html _site/index.html
+
+          command -v convert >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick; }
+          for s in 180 192 512; do
+            convert justball/icon-source.png -resize ${s}x${s} -background '#0f4d36' -alpha remove -alpha off _site/icon-${s}.png
+          done
+          cp _site/icon-180.png _site/apple-touch-icon.png
+
+          cat > _site/manifest.webmanifest <<'JSON'
+          {
+            "name": "JustBall",
+            "short_name": "JustBall",
+            "description": "Футбольная аркада с видом сверху: 1×1–5×5 и онлайн с друзьями",
+            "lang": "ru",
+            "id": "./",
+            "start_url": "./",
+            "scope": "./",
+            "display": "standalone",
+            "orientation": "any",
+            "background_color": "#0d1f18",
+            "theme_color": "#10241c",
+            "icons": [
+              { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+              { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+            ]
+          }
+          JSON
+
+          cat > _site/sw.js <<'JS'
+          const CACHE = 'justball-v1';
+          const ASSETS = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
+          self.addEventListener('install', e => {
+            e.waitUntil(
+              caches.open(CACHE)
+                .then(c => Promise.all(ASSETS.map(a => c.add(a).catch(() => {}))))
+                .then(() => self.skipWaiting())
+            );
+          });
+          self.addEventListener('activate', e => {
+            e.waitUntil(
+              caches.keys()
+                .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+                .then(() => self.clients.claim())
+            );
+          });
+          self.addEventListener('fetch', e => {
+            const req = e.request;
+            if (req.method !== 'GET') return;
+            const url = new URL(req.url);
+            if (req.mode === 'navigate') {
+              e.respondWith(
+                fetch(req).then(res => {
+                  const copy = res.clone();
+                  caches.open(CACHE).then(c => c.put('index.html', copy)).catch(() => {});
+                  return res;
+                }).catch(() => caches.match('index.html').then(r => r || caches.match('./')))
+              );
+              return;
+            }
+            if (url.origin !== location.origin) return;
+            e.respondWith(
+              caches.match(req).then(hit => hit || fetch(req).then(res => {
+                if (res && res.ok) {
+                  const copy = res.clone();
+                  caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
+                }
+                return res;
+              }))
+            );
+          });
+          JS
+
+          python3 - <<'PY'
+          import os
+          p = '_site/index.html'
+          s = open(p, encoding='utf-8').read()
+          repo = os.environ.get('GITHUB_REPOSITORY', 'xoc1612-coder/XocBatyr')
+          owner, name = repo.split('/')
+          base = f'https://{owner.lower()}.github.io/{name}/'
+          head = f'''<meta name="apple-mobile-web-app-capable" content="yes">
+          <meta name="mobile-web-app-capable" content="yes">
+          <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+          <meta name="apple-mobile-web-app-title" content="JustBall">
+          <meta name="theme-color" content="#10241c">
+          <meta property="og:title" content="JustBall">
+          <meta property="og:description" content="Футбольная аркада 1×1–5×5. Открой в Safari и добавь на экран «Домой».">
+          <meta property="og:type" content="website">
+          <meta property="og:image" content="{base}icon-512.png">
+          <link rel="manifest" href="manifest.webmanifest">
+          <link rel="icon" href="icon-192.png">
+          <link rel="apple-touch-icon" href="apple-touch-icon.png">
+          '''
+          s = s.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n' + head, 1)
+          reg = '''<script>if('serviceWorker' in navigator && location.protocol==='https:'){addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});}</script>
+          '''
+          s = s.replace('</body></html>', reg + '</body></html>', 1)
+          open(p, 'w', encoding='utf-8').write(s)
+          print('PWA tags injected, base:', base)
+          PY
+
+          touch _site/.nojekyll
+          ls -la _site
+
+      - name: Enable GitHub Pages
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages" -f build_type=workflow || gh api -X PUT "repos/$GITHUB_REPOSITORY/pages" -f build_type=workflow || true
+
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
