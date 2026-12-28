@@ -55,7 +55,7 @@ jobs:
           JSON
 
           cat > _site/sw.js <<'JS'
-          const CACHE = 'justball-v1';
+          const CACHE = 'justball-v2';
           const ASSETS = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
           self.addEventListener('install', e => {
             e.waitUntil(
@@ -121,9 +121,10 @@ jobs:
           s = s.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n' + head, 1)
           reg = '''<script>if('serviceWorker' in navigator && location.protocol==='https:'){addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});}</script>
           '''
-          s = s.replace('</body></html>', reg + '</body></html>', 1)
+          gate = open('justball/pwa/gate.html', encoding='utf-8').read()
+          s = s.replace('</body></html>', gate + '\n' + reg + '</body></html>', 1)
           open(p, 'w', encoding='utf-8').write(s)
-          print('PWA tags injected, base:', base)
+          print('PWA tags + install gate injected, base:', base)
           PY
 
           touch _site/.nojekyll
