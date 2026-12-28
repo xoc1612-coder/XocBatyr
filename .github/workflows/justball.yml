@@ -9,19 +9,24 @@ on:
 
 jobs:
   justball-ipa:
-    runs-on: macos-15
+    runs-on: macos-26
     permissions:
       contents: write
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install XcodeGen
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: 1
-          HOMEBREW_NO_INSTALL_CLEANUP: 1
-          HOMEBREW_NO_ANALYTICS: 1
-        run: brew install xcodegen
+      - name: Install XcodeGen (prebuilt binary)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xg"
+          BIN=$(find "$RUNNER_TEMP/xg" -type f -name xcodegen | head -n1)
+          SHARE=$(find "$RUNNER_TEMP/xg" -type d -name SettingPresets | head -n1)
+          chmod +x "$BIN"
+          sudo mkdir -p /usr/local/bin /usr/local/share/xcodegen
+          sudo mv "$BIN" /usr/local/bin/xcodegen
+          if [ -n "$SHARE" ]; then sudo cp -R "$(dirname "$SHARE")/." /usr/local/share/xcodegen/; fi
+          xcodegen --version
 
       - name: Generate Xcode project
         working-directory: justball
