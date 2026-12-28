@@ -1,0 +1,56 @@
+name: JustBall
+
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "15.0"
+
+targets:
+  JustBall:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: JustBall
+        excludes:
+          - Info.plist
+      - path: web
+        type: folder
+        buildPhase: resources
+    info:
+      path: JustBall/Info.plist
+      properties:
+        CFBundleDisplayName: "JustBall"
+        CFBundleShortVersionString: "1.0.0"
+        CFBundleVersion: "100"
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+          NSAllowsArbitraryLoadsInWebContent: true
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.justball
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGNING_ALLOWED: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "100"
+
+schemes:
+  JustBall:
+    build:
+      targets:
+        JustBall: all
+    run:
+      config: Debug

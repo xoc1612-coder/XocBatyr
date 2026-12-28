@@ -1,0 +1,68 @@
+name: Build JustBall IPA
+
+on:
+  push:
+    paths:
+      - "justball/**"
+      - ".github/workflows/justball.yml"
+  workflow_dispatch:
+
+jobs:
+  justball-ipa:
+    runs-on: macos-15-intel
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+          HOMEBREW_NO_ANALYTICS: 1
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: justball
+        run: xcodegen generate
+
+      - name: Build unsigned IPA
+        working-directory: justball
+        run: |
+          xcodebuild \
+            -project JustBall.xcodeproj \
+            -scheme JustBall \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -configuration Release \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/JustBall.app Payload/
+          zip -qr ../JustBall-unsigned.ipa Payload
+          ls -lh ../JustBall-unsigned.ipa
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: JustBall-unsigned-ipa
+          path: JustBall-unsigned.ipa
+          if-no-files-found: error
+
+      - name: Publish release justball
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete justball --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create justball \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "JustBall — последняя сборка" \
+            --notes "Неподписанная iOS-сборка игры JustBall (HTML-игра внутри WKWebView с локальным сервером). Подписать через Sideloadly/AltStore." \
+            JustBall-unsigned.ipa
