@@ -1895,7 +1895,7 @@ let goals=0,party=0,best=0,steps=[],t0=Date.now(),rest=0;
 const d0=draw;draw=()=>{d0();if(state==='menu')return;const k=C.width/(W+100),now=performance.now(),sum=score[0]+score[1],me=ctl[0];
  if(sum>goals){party=now+3000;if(on[15])navigator.vibrate?.([100,60,200])}goals=sum;const hot=now<party;
  g.save();g.setTransform(k,0,0,k,0,0);
- if(on[0]&&cfg.gfx>1){const f=hot?(now/150|0)%2:(now/700|0)%2,w=hot&&on[2]?Math.sin(now/120)*5:0;g.drawImage(crowd[f],w,0);g.drawImage(crowd[1-f],-w,H-40)}
+ if(on[0]&&cfg.gfx>1){const f=hot?(now/150|0)%2:(now/700|0)%2,w=hot&&on[2]?Math.sin(now/120)*5:0;g.drawImage(crowd[f],w,0);g.drawImage(crowd[1-f],-w,H+20)}
  if(on[1])for(let i=0;i<8;i++){g.fillStyle=i%2?cfg.col:cfg.col2;g.fillRect(70+i*135,2+Math.sin(now/200+i)*2,22,11)}
  g.translate(50,20);g.textAlign='center';g.font='16px sans-serif';g.fillStyle=g.strokeStyle='#fff';g.lineWidth=2;
  const v=Math.hypot(ball.vx,ball.vy)*.12|0;best=Math.max(best,v);
@@ -3387,7 +3387,7 @@ requestAnimationFrame(()=>document.documentElement.classList.remove('jbload'));
 </style>
 <script>
 (()=>{
-let K={l:'KeyQ',r:'KeyE',f:'KeyX'},curve=0,wait=null;try{Object.assign(K,JSON.parse(localStorage.jbgk))}catch(e){}try{curve=+localStorage.jbcurve||0}catch(e){}
+let K={l:'KeyQ',r:'KeyE',f:'KeyX'},curve=0,wait=null;try{Object.assign(K,JSON.parse(localStorage.jbgk))}catch(e){}try{curve=localStorage.jbcurve===undefined?1:(+localStorage.jbcurve||0)}catch(e){curve=1}
 const put=(k,v)=>{try{localStorage[k]=v}catch(e){}};
 // настройки вратаря в окне управления
 const pn=$('ctl'),h3=el_('h3','🧤 Вратарь: нажми кнопку, потом новую клавишу'),box=el_('div');
@@ -4606,6 +4606,68 @@ button,summary,a{-webkit-touch-callout:none;-webkit-user-drag:none}
    g.save();g.setTransform(k,0,0,k,50*k,20*k);g.globalCompositeOperation='lighter';
    g.globalAlpha=.5;g.drawImage(gloss,ball.x-r*.95,by-r*.95,r*1.9,r*1.9);
    g.globalAlpha=1;g.globalCompositeOperation='source-over';g.restore();
+  }catch(e){}
+ };
+})();
+</script>
+<script id="jb-fixes">
+(()=>{
+ if(cfg.cap===undefined)cfg.cap=-1;
+
+ // 1. Прозрачность кнопок управления: ползунок 0–100 %
+ (()=>{
+  const card=[...document.querySelectorAll('#box .card')].find(c=>{const s=c.querySelector('small');return s&&s.textContent.trim()==='Кнопки'});
+  if(!card)return;
+  const row=card.querySelector('.row');if(!row)return;
+  const st=document.createElement('style');
+  st.textContent='#jbalpha{flex:1;width:auto!important;min-width:120px;height:34px;padding:0!important;accent-color:#ffd23f;background:transparent!important}.jbalpha-val{font:700 14px system-ui;color:#ffd23f;min-width:44px;text-align:right}';
+  document.head.append(st);
+  const inp=document.createElement('input');inp.type='range';inp.id='jbalpha';inp.min='0';inp.max='100';inp.step='5';
+  inp.value=String(Math.round((typeof cfg.alpha==='number'?cfg.alpha:1)*100));
+  const val=document.createElement('span');val.className='jbalpha-val';
+  const apply=a=>{cfg.alpha=a;val.textContent=Math.round(a*100)+'%';const t=$('touch');if(t)t.style.setProperty('--alpha',a);try{localStorage.kf=JSON.stringify(cfg)}catch(e){}};
+  val.textContent=inp.value+'%';
+  inp.oninput=()=>apply(Math.max(0,Math.min(1,(+inp.value)/100)));
+  row.replaceChildren(inp,val);
+ })();
+
+ // 2. Капитан команды: выбор в «Моя позиция и схема», повязка «К» на поле
+ const rebuildCap=(()=>{
+  const d=[...document.querySelectorAll('#box details')].find(x=>{const s=x.querySelector('summary');return s&&/Моя позиция и схема/.test(s.textContent)});
+  if(!d)return null;
+  const inner=d.querySelector('div')||d;
+  const card=document.createElement('div');card.className='card';
+  const sm=document.createElement('small');sm.textContent='Капитан команды';
+  const row=document.createElement('div');row.className='row';
+  card.append(sm,row);inner.append(card);
+  const build=()=>{
+   row.replaceChildren();
+   const team=P.filter(p=>p.t===0&&!p.off);
+   const mk=(label,val)=>{const b=document.createElement('button');b.textContent=label;b.className=(cfg.cap===val)?'on':'';b.onclick=()=>{cfg.cap=val;try{localStorage.kf=JSON.stringify(cfg)}catch(e){}build()};row.append(b)};
+   mk('Авто',-1);
+   team.forEach((p,i)=>{const nm=(p.gk?'ВР':(typeof ROLE!=='undefined'&&ROLE[p.role]&&ROLE[p.role][0])||'ИГР')+' '+(i+1);mk(nm,i)});
+  };
+  build();
+  d.addEventListener('toggle',()=>{if(d.open)build()},true);
+  return build;
+ })();
+
+ const D=draw;
+ draw=()=>{
+  window.__jbDrew=false;
+  D();
+  if(!window.__jbDrew||state==='menu'||!ball)return;
+  try{
+   if(typeof replayView==='function'&&replayView())return;
+   const team=P.filter(p=>p.t===0&&!p.off);
+   const cap=(cfg.cap>=0&&team[cfg.cap])||ctl[0]||team[0];
+   if(!cap||cap.off)return;
+   const k=C.width/(W+100);
+   g.save();g.setTransform(k,0,0,k,50*k,20*k);
+   const x=cap.x+R*.72,y=cap.y-R*.78;
+   g.beginPath();g.arc(x,y,7.5,0,7);g.fillStyle='#ffd23f';g.fill();g.lineWidth=2;g.strokeStyle='#8a5a00';g.stroke();
+   g.fillStyle='#3a2600';g.font='bold 10px system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('К',x,y+.5);
+   g.restore();
   }catch(e){}
  };
 })();
