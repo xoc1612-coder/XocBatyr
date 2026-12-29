@@ -902,9 +902,9 @@ $('pause').textContent='❚❚ Меню';
 const bg=document.createElement('canvas');let bgKey='',scale=.8;
 function field(){
  bgKey=cfg.sky+':'+cfg.q+cfg.gfx+':'+cfg.theme+':'+W1.goal;
- const q_=cfg.gfx??2,base_=[.55,.75,1,1.25][q_];
+ const q_=cfg.gfx??2,base_=[.55,.75,1,1.25,1.45][q_]||1;
  const dpr_=Math.min(3,window.devicePixelRatio||1),cw_=C.clientWidth||W,need_=(cw_*dpr_)/(W+100);
- scale=q_>=2?Math.max(base_,Math.min(q_===3?1.65:1.45,Math.round(need_*20)/20)):base_;
+ scale=q_>=2?Math.max(base_,Math.min(q_>=4?1.9:q_===3?1.65:1.45,Math.round(need_*20)/20)):base_;
  C.width=bg.width=(W+100)*scale|0;C.height=bg.height=(H+40)*scale|0;
  const c=bg.getContext('2d');c.setTransform(scale,0,0,scale,0,0);c.fillStyle='#10241c';c.fillRect(0,0,W+100,H+40);
  // трибуны
@@ -2598,7 +2598,7 @@ drawShop();const t=[...($('shopnav')?.children||[])];[['Игроки',SK.length]
 cfg.gfx??=2;cfg.q=+(cfg.gfx>0);
 // выбор уровня в настройках
 const old=$('q')?.closest('.card'),card=document.createElement('div'),row=document.createElement('div'),h=document.createElement('small');card.className='card';row.className='row';h.textContent='Графика в матче';
-['Лёгкая','Средняя','Хорошая','💎 Ультра'].forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.className=cfg.gfx===i?'on':'';b.onclick=()=>{cfg.gfx=i;cfg.q=+(i>0);[...row.children].forEach(x=>x.className=x===b?'on':'');try{localStorage.kf=JSON.stringify(cfg)}catch(e){}};row.append(b)});
+['Лёгкая','Средняя','Хорошая','💎 Ультра','🌄 Реализм'].forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.className=cfg.gfx===i?'on':'';b.onclick=()=>{cfg.gfx=i;cfg.q=+(i>0);[...row.children].forEach(x=>x.className=x===b?'on':'');try{localStorage.kf=JSON.stringify(cfg)}catch(e){}};row.append(b)});
 card.append(h,row);old?old.replaceWith(card):$('go').parentNode.append(card);
 // тени и ореолы под игроками
 const dot=(x,y,rx,ry,f,a=0)=>{g.fillStyle=f;g.beginPath();g.ellipse(x,y,rx,ry,a,0,7);g.fill()};
@@ -4447,6 +4447,7 @@ button,summary,a{-webkit-touch-callout:none;-webkit-user-drag:none}
   const now=performance.now();
   if(now-lastDraw<15)return;
   lastDraw=now;
+  window.__jbDrew=true;
   D();
   if(state==='menu'||!cfg.q)return;
   try{
@@ -4464,6 +4465,149 @@ button,summary,a{-webkit-touch-callout:none;-webkit-user-drag:none}
  let rzT;const refit=()=>{clearTimeout(rzT);rzT=setTimeout(()=>{try{field()}catch(e){}},200)};
  addEventListener('resize',refit,{passive:true});
  addEventListener('orientationchange',refit,{passive:true});
+})();
+</script>
+<script id="jb-realism">
+(()=>{
+ const REAL=4;
+ const shadow=(()=>{const c=document.createElement('canvas');c.width=128;c.height=64;const x=c.getContext('2d');x.save();x.translate(64,32);x.scale(1,.5);const q=x.createRadialGradient(0,0,2,0,0,62);q.addColorStop(0,'rgba(0,0,0,.70)');q.addColorStop(.55,'rgba(0,0,0,.38)');q.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=q;x.beginPath();x.arc(0,0,62,0,7);x.fill();x.restore();return c})();
+ const gloss=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');const q=x.createRadialGradient(32,32,0,32,32,32);q.addColorStop(0,'rgba(255,255,255,.85)');q.addColorStop(.5,'rgba(255,255,255,.28)');q.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=q;x.fillRect(0,0,64,64);return c})();
+
+ // 1) статичный реалистичный слой фона: газон, разметка, сетки, трибуны, свет
+ function realField(c){
+  const rnd=(()=>{let s=20260101;return()=>((s=Math.imul(48271,s)%2147483647)/2147483647)})();
+  c.save();
+  // косые полосы покоса
+  for(let i=0;i<26;i++){
+   const x=i*W/26,lite=i%2===0,gq=c.createLinearGradient(x,0,x+W/26,0);
+   if(lite){gq.addColorStop(0,'rgba(214,255,196,0)');gq.addColorStop(.5,'rgba(214,255,196,.055)');gq.addColorStop(1,'rgba(214,255,196,0)')}
+   else{gq.addColorStop(0,'rgba(0,22,8,0)');gq.addColorStop(.5,'rgba(0,22,8,.075)');gq.addColorStop(1,'rgba(0,22,8,0)')}
+   c.fillStyle=gq;c.fillRect(x,0,W/26+1,H);
+  }
+  // травинки
+  const cols=['#43a05e','#2f8349','#52b36a','#287a42','#63c177','#97dc92'];
+  c.lineCap='round';
+  for(let i=0;i<5200;i++){
+   const x=rnd()*W,y=rnd()*H,l=1.6+rnd()*3.8,dx=(rnd()-.5)*2.4;
+   c.strokeStyle=cols[(rnd()*cols.length)|0];c.globalAlpha=.10+rnd()*.13;c.lineWidth=.8+rnd()*.7;
+   c.beginPath();c.moveTo(x,y);c.lineTo(x+dx,y-l);c.stroke();
+  }
+  c.globalAlpha=1;
+  // потёртости газона
+  const wear=(x,y,rx,ry,a)=>{const q=c.createRadialGradient(x,y,0,x,y,rx);q.addColorStop(0,'rgba(128,106,60,'+a+')');q.addColorStop(1,'rgba(128,106,60,0)');c.save();c.translate(x,y);c.scale(1,ry/rx);c.translate(-x,-y);c.fillStyle=q;c.beginPath();c.arc(x,y,rx,0,7);c.fill();c.restore()};
+  wear(W/2,H/2,130,105,.20);wear(100,H/2,82,66,.18);wear(W-100,H/2,82,66,.18);
+  wear(W/2,GT+22,150,42,.10);wear(W/2,GB-22,150,42,.10);wear(58,H/2,92,112,.10);wear(W-58,H/2,92,112,.10);
+  // разметка: мягкая тень и мел
+  const ln=(a,b,x,y)=>{c.beginPath();c.moveTo(a,b);c.lineTo(x,y);c.stroke()},ar=(x,y,r,a,b)=>{c.beginPath();c.arc(x,y,r,a,b);c.stroke()};
+  const paint=(col,dx,dy,w)=>{
+   c.save();c.translate(dx,dy);c.strokeStyle=col;c.lineWidth=w;c.lineCap='round';
+   c.strokeRect(0,0,W,H);
+   ln(W/2,0,W/2,H);ar(W/2,H/2,80,0,7);
+   c.strokeRect(0,H/2-160,130,320);c.strokeRect(W-130,H/2-160,130,320);
+   c.strokeRect(0,GT-20,48,GB-GT+40);c.strokeRect(W-48,GT-20,48,GB-GT+40);
+   ar(100,H/2,70,-1.13,1.13);ar(W-100,H/2,70,Math.PI-1.13,Math.PI+1.13);
+   [[0,0,0,1.57],[W,0,1.57,3.14],[W,H,3.14,4.71],[0,H,4.71,6.28]].forEach(([x,y,a,b])=>ar(x,y,16,a,b));
+   c.restore();
+  };
+  paint('rgba(0,12,6,.28)',1.7,.9,3.8);
+  paint('rgba(255,255,255,.88)',0,0,2.9);
+  c.fillStyle='rgba(255,255,255,.9)';[100,W/2,W-100].forEach(x=>{c.beginPath();c.arc(x,H/2,3.4,0,7);c.fill()});
+  // сетки ворот: мелкая ячея с глубиной
+  [[-40,0],[W,W+40]].forEach(([xa,xb])=>{
+   const x0=Math.min(xa,xb),x1=Math.max(xa,xb);
+   c.save();
+   const gr=c.createLinearGradient(x0,0,x1,0);
+   gr.addColorStop(0,'rgba(0,8,4,.36)');gr.addColorStop(1,'rgba(0,8,4,.04)');
+   c.fillStyle=gr;c.fillRect(x0,GT-10,x1-x0,GB-GT+20);
+   c.strokeStyle='rgba(255,255,255,.32)';c.lineWidth=.65;
+   for(let x=x0;x<=x1;x+=5){c.beginPath();c.moveTo(x,GT-10);c.lineTo(x,GB+10);c.stroke()}
+   for(let y=GT-10;y<=GB+10;y+=6){c.beginPath();c.moveTo(x0,y);c.lineTo(x1,y);c.stroke()}
+   c.restore();
+  });
+  // трибуны: борта и зрители сверху и снизу
+  for(const top of[1,0]){
+   const y0=top?-19:H+7;
+   const gq=c.createLinearGradient(0,y0,0,y0+13);
+   gq.addColorStop(0,'rgba(4,12,9,.86)');gq.addColorStop(1,'rgba(26,52,40,.55)');
+   c.fillStyle=gq;c.fillRect(-50,y0,W+100,13);
+   for(let i=0;i<260;i++){
+    const x=-48+rnd()*(W+96),y=y0+2+rnd()*9;
+    c.globalAlpha=.8;c.fillStyle='hsl('+((rnd()*360)|0)+' '+(30+rnd()*55|0)+'% '+(38+rnd()*30|0)+'%)';
+    c.beginPath();c.arc(x,y,1.1+rnd()*1.7,0,7);c.fill();
+   }
+   c.globalAlpha=1;
+  }
+  // свет прожекторов
+  c.globalCompositeOperation='lighter';
+  const night=cfg.sky===3;
+  for(const[x,y]of[[-30,-10],[W+30,-10],[-30,H+10],[W+30,H+10]]){
+   const q=c.createRadialGradient(x,y,0,x,y,640);
+   q.addColorStop(0,night?'rgba(255,240,204,.22)':'rgba(255,246,214,.11)');
+   q.addColorStop(.45,'rgba(255,246,214,.035)');
+   q.addColorStop(1,'rgba(255,246,214,0)');
+   c.fillStyle=q;c.fillRect(-50,-20,W+100,H+40);
+  }
+  c.globalCompositeOperation='source-over';
+  // глубина кадра
+  const vg=c.createRadialGradient(W/2,H/2,H*.30,W/2,H/2,W*.70);
+  vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(.72,'rgba(0,6,4,.10)');vg.addColorStop(1,'rgba(0,6,4,.40)');
+  c.fillStyle=vg;c.fillRect(-50,-20,W+100,H+40);
+  // мокрая трава в дождь
+  if(cfg.sky===1){
+   const wet=c.createLinearGradient(0,0,W,H);
+   wet.addColorStop(0,'rgba(255,255,255,0)');wet.addColorStop(.42,'rgba(215,238,255,.075)');wet.addColorStop(.56,'rgba(215,238,255,.04)');wet.addColorStop(1,'rgba(255,255,255,0)');
+   c.fillStyle=wet;c.fillRect(0,0,W,H);
+  }
+  c.restore();
+ }
+
+ // 2) фон поля: в «Реализме» рисуем «Ультра» и поверх реалистичный слой
+ const f0=window.jbField;
+ window.jbField=c=>{
+  if(cfg.gfx>=REAL){
+   if(f0){const q=cfg.gfx;cfg.gfx=3;try{f0(c)}catch(e){}cfg.gfx=q}
+   try{realField(c)}catch(e){}
+  }else if(f0)f0(c);
+ };
+
+ // 3) мягкие тени игроков и мяча под ними
+ const u0=window.jbUnder;
+ window.jbUnder=(list,b)=>{
+  if(cfg.gfx<REAL){if(u0)u0(list,b);return}
+  try{
+   g.save();
+   for(const p of list){
+    if(p.off)continue;
+    const j=p.jump>0?Math.min(1,p.jump):0;
+    g.globalAlpha=.52-j*.22;
+    const rx=26+j*10,ry=13+j*6;
+    g.drawImage(shadow,p.x+5+j*10-rx,p.y+8+j*8-ry,rx*2,ry*2);
+   }
+   if(b){
+    const s=Math.max(.45,1-(b.z||0)/420);
+    g.globalAlpha=.55*s;
+    const rx=17*s,ry=9*s;
+    g.drawImage(shadow,b.x+4+b.z*.08-rx,b.y+7+b.z*.05-ry,rx*2,ry*2);
+   }
+   g.globalAlpha=1;
+   g.restore();
+  }catch(e){}
+ };
+
+ // 4) блик на мяче после всей отрисовки кадра
+ const D=draw;
+ draw=()=>{
+  window.__jbDrew=false;
+  D();
+  if(!window.__jbDrew||cfg.gfx<REAL||state==='menu'||!ball)return;
+  try{
+   if(typeof replayView==='function'&&replayView())return;
+   const k=C.width/(W+100),r=BR*(cfg.ball===2?1.7:1)*(1+(ball.z||0)/140),by=ball.y-(ball.z||0)*.6;
+   g.save();g.setTransform(k,0,0,k,50*k,20*k);g.globalCompositeOperation='lighter';
+   g.globalAlpha=.5;g.drawImage(gloss,ball.x-r*.95,by-r*.95,r*1.9,r*1.9);
+   g.globalAlpha=1;g.globalCompositeOperation='source-over';g.restore();
+  }catch(e){}
+ };
 })();
 </script>
 </body></html>
