@@ -1,0 +1,638 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>JustBall Top — топ игроков, лиги и новости</title>
+<meta name="description" content="Топ игроков JustBall: рейтинг, официальные лиги и свежие новости.">
+<meta name="theme-color" content="#06120c">
+<meta property="og:title" content="JustBall Top">
+<meta property="og:description" content="Топ игроков JustBall, официальные лиги и новости.">
+<meta property="og:type" content="website">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#06120c;--card:#0f2419;--card2:#0b1c13;--line:#1d3d2c;--txt:#eaf5ee;--mut:#8fb3a0;
+  --gold:#ffd23f;--mint:#35e0a0;--red:#ff5a5a;--blue:#38bdf8;
+  --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+html{background:var(--bg)}
+body{
+  min-height:100vh;color:var(--txt);font:15px/1.45 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  background:
+    radial-gradient(900px 500px at 100% -10%,rgba(53,224,160,.16),transparent 60%),
+    radial-gradient(800px 520px at -10% 20%,rgba(255,210,63,.10),transparent 60%),
+    var(--bg);
+  padding-left:var(--sal);padding-right:var(--sar);
+  -webkit-font-smoothing:antialiased;overflow-x:hidden;
+}
+body.modal-open{overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+h1,h2,h3{font-family:'Russo One',system-ui,sans-serif;font-weight:400;margin:0;letter-spacing:.2px}
+#app{max-width:900px;margin:0 auto;padding:calc(10px + var(--sat)) 14px calc(96px + var(--sab))}
+/* header */
+#hdr{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.logo{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font-size:24px;background:radial-gradient(circle at 30% 25%,#1e5a40,#0a1d14);border:2px solid var(--gold);box-shadow:0 0 18px rgba(255,210,63,.35);flex:none}
+.brand b{display:block;font:400 22px/1.05 'Russo One',system-ui;letter-spacing:.5px}
+.brand b em{font-style:normal;color:var(--gold)}
+.brand small{display:block;color:var(--mut);font-size:11.5px;margin-top:2px}
+#gear{width:42px;height:42px;border-radius:50%;background:#0f2419;border:1.5px solid var(--line);font-size:19px;display:grid;place-items:center;flex:none;transition:transform .15s,border-color .15s,background .15s}
+#gear:active{transform:scale(.92)}
+#gear.on{border-color:var(--mint);background:#0f3323;box-shadow:0 0 14px rgba(53,224,160,.35)}
+/* tabs */
+#tabs{position:sticky;top:calc(4px + var(--sat));z-index:20;display:flex;gap:6px;padding:6px;margin:0 0 10px;background:rgba(8,22,15,.88);border:1.5px solid var(--line);border-radius:18px;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 8px 24px rgba(0,0,0,.45)}
+#tabs button{flex:1;min-width:0;padding:10px 4px;border-radius:12px;font:700 13px system-ui;color:var(--mut);display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;transition:background .18s,color .18s,transform .12s}
+#tabs button:active{transform:scale(.97)}
+#tabs button.on{background:linear-gradient(120deg,#ffe27a,#ffbe1a);color:#10241c;box-shadow:0 3px 10px rgba(255,190,26,.35)}
+#tabs button i{font-style:normal;font-size:11px;padding:1px 6px;border-radius:10px;background:rgba(255,255,255,.12);color:inherit}
+#tabs button.on i{background:rgba(16,36,28,.18)}
+/* draft bar */
+#draftbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 12px;margin-bottom:10px;border-radius:14px;background:rgba(255,210,63,.12);border:1.5px solid rgba(255,210,63,.55);font-size:12.5px}
+#draftbar span{flex:1 1 100%;font-weight:700;color:var(--gold)}
+#draftbar[hidden]{display:none}
+.dbtn{padding:8px 12px;border-radius:10px;background:#1e4634;font:700 12.5px system-ui;color:#eafff3;border:1px solid #2e6b51}
+.dbtn.gold{background:var(--gold);color:#10241c;border-color:transparent}
+/* views */
+.view{animation:fadein .25s ease}
+@keyframes fadein{from{opacity:0;transform:translateY(8px)}}
+.view[hidden]{display:none}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chip{padding:8px 13px;border-radius:999px;background:#0f2419;border:1.5px solid var(--line);font:700 12.5px system-ui;color:var(--mut);white-space:nowrap;transition:all .15s}
+.chip.on{background:rgba(53,224,160,.16);border-color:var(--mint);color:#d9ffee}
+.chip[data-lg]{border-color:color-mix(in srgb,var(--c,#ffd23f) 45%,var(--line))}
+.chip[data-lg].on{background:var(--c,#ffd23f);color:#10241c;border-color:transparent}
+.toolrow{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.search{width:100%;padding:12px 14px;border-radius:14px;border:1.5px solid var(--line);background:#0b1c13;outline:none;font-size:15px}
+.search:focus{border-color:var(--mint);box-shadow:0 0 0 3px rgba(53,224,160,.15)}
+.sorts{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.sorts::-webkit-scrollbar{display:none}
+.empty{padding:26px 16px;text-align:center;color:var(--mut);background:var(--card2);border:1.5px dashed var(--line);border-radius:18px;font-size:14px;line-height:1.6}
+/* podium */
+.podium{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;align-items:end;margin:6px 0 14px}
+.pod{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:14px 6px 12px;border-radius:18px;background:linear-gradient(165deg,var(--card),var(--card2));border:1.5px solid var(--line);min-width:0;text-align:center;transition:transform .15s}
+.pod:active{transform:scale(.97)}
+.pod.p1{border-color:rgba(255,210,63,.8);background:linear-gradient(170deg,#2a2a12,#0f2419 70%);box-shadow:0 8px 26px rgba(255,210,63,.18);padding-top:22px}
+.pod.p2{border-color:rgba(203,213,225,.55)}
+.pod.p3{border-color:rgba(217,119,6,.55)}
+.pod .medal{font-size:20px;line-height:1}
+.pod.p1 .medal{font-size:26px;position:absolute;top:-12px;filter:drop-shadow(0 3px 6px rgba(0,0,0,.5))}
+.pod .av{width:54px;height:54px;font-size:19px}
+.pod.p1 .av{width:64px;height:64px;font-size:22px;box-shadow:0 0 18px rgba(255,210,63,.35)}
+.pod b{font:700 13px system-ui;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pod small{color:var(--mut);font-size:10.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pod .rate{font:400 22px 'Russo One',system-ui;color:var(--gold);margin-top:2px}
+.pod .lbl{font-size:10px;color:var(--mut)}
+.pod.p2 .rate{color:#dbe4ea}.pod.p3 .rate{color:#f0a35e}
+/* player rows */
+.av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font:700 15px system-ui;color:#fff;background:radial-gradient(circle at 32% 28%,#2c6b51,#0d251b);border:2.5px solid var(--c,#35e0a0);flex:none;text-transform:uppercase}
+.plist{display:flex;flex-direction:column;gap:7px}
+.prow{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 11px;border-radius:15px;background:linear-gradient(160deg,var(--card),var(--card2));border:1.5px solid var(--line);transition:transform .12s,border-color .15s}
+.prow:active{transform:scale(.985);border-color:var(--mint)}
+.rank{width:24px;text-align:center;font:400 16px 'Russo One',system-ui;color:var(--mut);flex:none}
+.rank.r1{color:#ffd23f}.rank.r2{color:#dbe4ea}.rank.r3{color:#f0a35e}
+.pinfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.pinfo b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pinfo small{color:var(--mut);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pinfo .st{color:#b9d6c6;font-size:11px}
+.pts{text-align:right;flex:none}
+.pts b{display:block;font:400 19px 'Russo One',system-ui;color:var(--gold)}
+.pts small{display:block;font-size:9.5px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
+/* leagues */
+.lcard{position:relative;padding:14px;border-radius:18px;background:linear-gradient(165deg,var(--card),var(--card2));border:1.5px solid var(--line);margin-bottom:10px;overflow:hidden}
+.lcard::before{content:'';position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--c,#ffd23f)}
+.lhead{display:flex;align-items:center;gap:11px;margin-bottom:8px}
+.lsh{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;font:400 17px 'Russo One',system-ui;color:#07140f;background:var(--c,#ffd23f);flex:none;box-shadow:0 4px 14px color-mix(in srgb,var(--c,#ffd23f) 45%,transparent)}
+.lhead h3{font-size:17px;line-height:1.15}
+.lb{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.lb span{font:700 10.5px system-ui;padding:3px 8px;border-radius:8px;background:rgba(255,255,255,.08);color:var(--mut)}
+.lb .off{background:rgba(255,210,63,.18);color:var(--gold);border:1px solid rgba(255,210,63,.45)}
+.lcard p{color:#c7ddd2;font-size:13px;margin:4px 0 10px;line-height:1.5}
+.ltop{display:block;width:100%;text-align:left;padding:9px 11px;border-radius:12px;background:rgba(255,210,63,.10);border:1px solid rgba(255,210,63,.35);font-size:13px;margin-bottom:8px}
+.ltop b{color:var(--gold)}
+.lempty{color:var(--mut);font-size:12.5px;margin:2px 0 10px}
+.lbtns{display:flex;gap:7px;flex-wrap:wrap}
+/* news */
+.ncard{padding:14px;border-radius:18px;background:linear-gradient(165deg,var(--card),var(--card2));border:1.5px solid var(--line);margin-bottom:10px}
+.ncard.pin{border-color:rgba(255,210,63,.55);box-shadow:0 6px 22px rgba(255,210,63,.08)}
+.ntop{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:7px}
+.ntag{font:700 10.5px system-ui;padding:3px 9px;border-radius:8px;background:rgba(56,189,248,.16);color:var(--blue);border:1px solid rgba(56,189,248,.35);text-transform:uppercase;letter-spacing:.05em}
+.ntag.t-1{background:rgba(255,210,63,.16);color:var(--gold);border-color:rgba(255,210,63,.4)}
+.ntag.t-2{background:rgba(53,224,160,.16);color:var(--mint);border-color:rgba(53,224,160,.4)}
+.ntag.t-3{background:rgba(244,114,182,.16);color:#f9a8d4;border-color:rgba(244,114,182,.4)}
+.pinb{font:700 10.5px system-ui;color:var(--gold)}
+.ntop time{margin-left:auto;color:var(--mut);font-size:11.5px;font-variant-numeric:tabular-nums}
+.ncard h3{font-size:17.5px;margin-bottom:6px;line-height:1.2}
+.ntext{color:#cfe3d8;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.lnk{display:inline-block;margin-top:6px;color:var(--mint);font:700 12.5px system-ui;padding:4px 0}
+/* buttons */
+.btn{padding:10px 14px;border-radius:12px;background:#1a4432;border:1.5px solid #2c6e52;font:700 13px system-ui;color:#eafff3;transition:transform .12s,background .15s}
+.btn:active{transform:scale(.96)}
+.btn.pri{background:linear-gradient(120deg,#ffe27a,#ffbe1a);color:#10241c;border-color:transparent}
+.btn.ghost{background:rgba(255,255,255,.05);border-color:var(--line);color:var(--txt)}
+.btn.danger{background:rgba(255,90,90,.12);border-color:rgba(255,90,90,.45);color:#ffc9c9}
+.btn.add{display:block;width:100%;margin-top:10px;background:rgba(53,224,160,.14);border:1.5px dashed rgba(53,224,160,.55);color:#c9ffea;padding:12px}
+/* modal */
+#modal{position:fixed;inset:0;z-index:80;background:rgba(3,9,6,.78);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:flex-end;justify-content:center;padding:12px 12px calc(12px + var(--sab))}
+#modal[hidden]{display:none}
+#mbox{width:min(100%,560px);max-height:88vh;overflow:auto;background:linear-gradient(165deg,#12291d,#0a1a11);border:1.5px solid #2b5b44;border-radius:22px;padding:18px 16px calc(16px + var(--sab));box-shadow:0 24px 60px rgba(0,0,0,.7);animation:mshow .22s cubic-bezier(.2,1.2,.4,1)}
+@keyframes mshow{from{opacity:0;transform:translateY(26px) scale(.97)}}
+.form{display:flex;flex-direction:column;gap:11px}
+.form h2{font-size:19px}
+.form label{display:flex;flex-direction:column;gap:5px;font:700 12px system-ui;color:var(--mut)}
+.form input,.form select,.form textarea{width:100%;padding:11px 12px;border-radius:12px;border:1.5px solid var(--line);background:#0a180f;color:var(--txt);font:500 15px system-ui;outline:none;-webkit-user-select:text;user-select:text}
+.form input:focus,.form select:focus,.form textarea:focus{border-color:var(--mint);box-shadow:0 0 0 3px rgba(53,224,160,.14)}
+.form textarea{min-height:130px;resize:vertical;line-height:1.5}
+.form .g2{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.fbtns{display:flex;gap:8px;margin-top:4px}
+.fbtns .btn{flex:1}
+.chk{flex-direction:row!important;align-items:center;gap:8px!important;color:var(--txt)!important;font-size:14px!important}
+.chk input{width:20px!important;height:20px;accent-color:var(--gold)}
+.pal{display:flex;gap:7px;flex-wrap:wrap}
+.pal button{width:30px;height:30px;border-radius:50%;border:2.5px solid transparent;background:var(--c)}
+.pal button.on{border-color:#fff;box-shadow:0 0 10px var(--c)}
+/* profile modal */
+.prof{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.prof .av{width:76px;height:76px;font-size:27px;border-width:3.5px}
+.prof h2{font-size:22px;margin-top:4px}
+.prof .sub{color:var(--mut);font-size:13px}
+.prof .league{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;font:700 11.5px system-ui;background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c);border:1px solid color-mix(in srgb,var(--c) 45%,transparent)}
+.prof .bigrate{font:400 44px 'Russo One',system-ui;color:var(--gold);line-height:1.05;margin-top:6px}
+.prof .bigrate small{display:block;font:700 11px system-ui;color:var(--mut);text-transform:uppercase;letter-spacing:.08em}
+.pstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%;margin:12px 0 4px}
+.pstats div{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:13px;padding:10px 4px}
+.pstats b{display:block;font:400 20px 'Russo One',system-ui;color:var(--txt)}
+.pstats small{display:block;font-size:10.5px;color:var(--mut);margin-top:2px}
+/* admin bar */
+#adminbar{position:fixed;left:50%;bottom:calc(10px + var(--sab));transform:translateX(-50%);z-index:40;display:flex;align-items:center;gap:7px;padding:7px 8px 7px 13px;border-radius:999px;background:rgba(8,24,17,.94);border:1.5px solid rgba(53,224,160,.55);box-shadow:0 10px 26px rgba(0,0,0,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font:700 12px system-ui;white-space:nowrap;max-width:calc(100vw - 20px)}
+#adminbar[hidden]{display:none}
+#adminbar span{color:var(--mint)}
+#adminbar button{padding:8px 11px;border-radius:999px;background:#17402f;border:1px solid #2b6b52;font:700 12px system-ui;color:#eafff3}
+#adminbar button.gold{background:var(--gold);color:#10241c;border-color:transparent}
+/* toast */
+#toast2{position:fixed;left:50%;top:calc(14px + var(--sat));transform:translateX(-50%);z-index:120;padding:11px 18px;border-radius:14px;background:linear-gradient(120deg,#ffe27a,#ffbe1a);color:#10241c;font:700 13.5px system-ui;box-shadow:0 10px 26px rgba(0,0,0,.5);max-width:92vw;text-align:center;animation:tpop .25s ease}
+#toast2[hidden]{display:none}
+@keyframes tpop{from{opacity:0;transform:translate(-50%,-12px)}}
+#pcode{width:100%;min-height:110px;font:11px/1.45 ui-monospace,monospace;padding:10px;border-radius:12px;border:1.5px solid var(--line);background:#07150d;color:#cfe8d8;-webkit-user-select:text;user-select:text}
+.foot{margin:22px 0 6px;text-align:center;color:var(--mut);font-size:11.5px;line-height:1.6}
+.foot b{color:var(--gold);font-weight:700}
+@media(min-width:620px){
+  #app{padding-top:calc(16px + var(--sat))}
+  .toolrow{flex-direction:row;align-items:center}
+  .sorts{flex:1;justify-content:flex-end}
+  #modal{align-items:center}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="hdr">
+    <div class="brand">
+      <span class="logo">⚽</span>
+      <div><b>JustBall <em>TOP</em></b><small>Топ игроков · лиги · новости</small></div>
+    </div>
+    <button id="gear" title="Админ-панель" aria-label="Админ-панель">⚙</button>
+  </header>
+
+  <nav id="tabs">
+    <button data-action="tab" data-tab="players" class="on">👑 Игроки <i id="c-players">0</i></button>
+    <button data-action="tab" data-tab="leagues">🏆 Лиги <i id="c-leagues">0</i></button>
+    <button data-action="tab" data-tab="news">📰 Новости <i id="c-news">0</i></button>
+  </nav>
+
+  <div id="draftbar" hidden>
+    <span>✏️ Локальные правки — ещё не опубликованы</span>
+    <button class="dbtn gold" data-action="copy-code">Скопировать код для публикации</button>
+    <button class="dbtn" data-action="import-json">Импорт</button>
+    <button class="dbtn" data-action="reset-draft">Сбросить</button>
+  </div>
+
+  <main>
+    <section id="v-players" class="view"></section>
+    <section id="v-leagues" class="view" hidden></section>
+    <section id="v-news" class="view" hidden></section>
+  </main>
+
+  <div class="foot">JustBall Top · <b>официальный</b> рейтинг игроков<br>Данные обновляет администратор</div>
+</div>
+
+<div id="adminbar" hidden>
+  <span>🛠 Админ</span>
+  <button data-action="copy-code" class="gold">Код</button>
+  <button data-action="admin">Меню</button>
+  <button data-action="logout">Выйти</button>
+</div>
+
+<div id="modal" hidden><div id="mbox"></div></div>
+<div id="toast2" hidden></div>
+
+<script>
+(()=>{
+'use strict';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toN=v=>{const n=Math.floor(Number(v)||0);return n>0?n:0};
+const genId=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+const DRAFT_KEY='jbtop_draft_v1';
+const POS=['Вратарь','Защитник','Полузащитник','Нападающий'];
+const TAGS=['Новости','Турнир','Обновление','Анонс'];
+const SORTS=[['rating','Рейтинг'],['goals','Голы'],['assists','Ассисты'],['wins','Победы'],['winrate','% побед'],['games','Игры']];
+const PALETTE=['#ffd23f','#35e0a0','#38bdf8','#f472b6','#a78bfa','#fb923c','#ef4444','#22d3ee'];
+const MONTHS=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+const DEFAULT={version:1,updated:'',admin:{pinHash:'884a38303a3666b80742ddff37de61555920e71b22cef6a4defb4ba8504f83ef'},
+ leagues:[{id:'tm',name:'Официальная лига ТМ',short:'ТМ',desc:'Главная официальная лига JustBall: рейтинг, туры и лучшие игроки сезона.',color:'#ffd23f',official:true}],players:[],news:[]};
+
+let DATA=null,PUBLISHED=null,draft=null,IS_ADMIN=false;
+let view='players',leagueFilter='all',sortKey='rating',query='';
+const expanded=new Set();
+
+function normalize(raw){
+ raw=raw&&typeof raw==='object'?raw:{};
+ const out={version:1,updated:String(raw.updated||''),admin:{pinHash:String((raw.admin&&raw.admin.pinHash)||DEFAULT.admin.pinHash)}};
+ const ls=Array.isArray(raw.leagues)&&raw.leagues.length?raw.leagues:DEFAULT.leagues;
+ out.leagues=ls.map(l=>({id:String(l.id||genId('l')),name:String(l.name||'Лига').slice(0,60),short:String(l.short||String(l.name||'Л').slice(0,2)).slice(0,4),desc:String(l.desc||'').slice(0,400),color:/^#[0-9a-fA-F]{3,8}$/.test(l.color||'')?l.color:'#ffd23f',official:!!l.official}));
+ const ids=new Set(out.leagues.map(l=>l.id));
+ out.players=(Array.isArray(raw.players)?raw.players:[]).map(p=>{
+  const games=toN(p.games),wins=toN(p.wins);
+  return{id:String(p.id||genId('p')),name:String(p.name||'Игрок').slice(0,40),club:String(p.club||'').slice(0,30),leagueId:ids.has(p.leagueId)?p.leagueId:out.leagues[0].id,pos:POS.includes(p.pos)?p.pos:'Нападающий',games,wins:games>0?Math.min(wins,games):wins,goals:toN(p.goals),assists:toN(p.assists),rating:toN(p.rating)};
+ });
+ out.news=(Array.isArray(raw.news)?raw.news:[]).map(n=>({id:String(n.id||genId('n')),title:String(n.title||'Новость').slice(0,120),tag:TAGS.includes(n.tag)?n.tag:'Новости',date:/^\d{4}-\d{2}-\d{2}$/.test(n.date||'')?n.date:new Date().toISOString().slice(0,10),pinned:!!n.pinned,text:String(n.text||'').slice(0,5000)}));
+ return out;
+}
+const initials=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase()||'?';
+const plural=(n,a,b,c)=>{const m=Math.abs(n)%100,k=m%10;return n+' '+(m>10&&m<20?'много':k===1?a:k>1&&k<5?b:c)};
+const fmtDate=d=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(d||'');if(!m)return d||'';return (+m[3])+' '+(MONTHS[+m[2]-1]||'')+' '+m[1]};
+const lg=id=>DATA.leagues.find(l=>l.id===id)||DATA.leagues[0]||{color:'#35e0a0',short:'JB',name:'Лига'};
+const lcol=id=>lg(id).color;
+const lshort=id=>lg(id).short||lg(id).name.slice(0,2);
+
+function toast(t){const o=$('#toast2');o.textContent=t;o.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>o.hidden=true,2600)}
+
+async function sha256(s){
+ if(!(window.crypto&&crypto.subtle))return '';
+ const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));
+ return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+}
+async function copyText(t){
+ try{if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(t);return true}}catch(e){}
+ const ta=document.createElement('textarea');ta.value=t;ta.style.cssText='position:fixed;left:-999px;top:0;opacity:0';document.body.append(ta);ta.focus();ta.select();
+ let ok=false;try{ok=document.execCommand('copy')}catch(e){}ta.remove();return ok;
+}
+
+/* ---------- загрузка и сохранение ---------- */
+async function boot(){
+ let raw=null;
+ try{const r=await fetch('data.json?t='+Date.now(),{cache:'no-store'});if(r.ok)raw=await r.json()}catch(e){}
+ PUBLISHED=normalize(raw||{});
+ try{draft=JSON.parse(localStorage.getItem(DRAFT_KEY)||'null')}catch(e){draft=null}
+ DATA=normalize(draft||PUBLISHED);
+ $('#draftbar').hidden=!draft;
+ renderAll();
+}
+function saveDraft(){
+ draft=JSON.parse(JSON.stringify(DATA));
+ try{localStorage.setItem(DRAFT_KEY,JSON.stringify(draft))}catch(e){}
+ $('#draftbar').hidden=false;
+ renderAll();
+}
+function touchUpdated(){DATA.updated=new Date().toISOString().slice(0,10)}
+
+/* ---------- рендер ---------- */
+function renderAll(){
+ $('#c-players').textContent=DATA.players.length;
+ $('#c-leagues').textContent=DATA.leagues.length;
+ $('#c-news').textContent=DATA.news.length;
+ $('#gear').classList.toggle('on',IS_ADMIN);
+ $('#adminbar').hidden=!IS_ADMIN;
+ ['players','leagues','news'].forEach(v=>{
+  const sec=$('#v-'+v);sec.hidden=v!==view;
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===v));
+ });
+ if(view==='players'&&!$('#psearch'))renderPlayers();else renderView();
+}
+function renderView(){
+ if(view==='players')renderPlayers();
+ else if(view==='leagues')renderLeagues();
+ else renderNews();
+}
+function sortVal(p,k){return {rating:p.rating,goals:p.goals,assists:p.assists,wins:p.wins,games:p.games,winrate:p.games?p.wins/p.games:0}[k]||0}
+function visiblePlayers(){
+ let list=DATA.players.slice();
+ if(leagueFilter!=='all')list=list.filter(p=>p.leagueId===leagueFilter);
+ const q=query.trim().toLowerCase();
+ if(q)list=list.filter(p=>(p.name+' '+p.club+' '+p.pos).toLowerCase().includes(q));
+ list.sort((a,b)=>sortVal(b,sortKey)-sortVal(a,sortKey)||b.rating-a.rating||a.name.localeCompare(b.name,'ru'));
+ return list;
+}
+function renderPlayers(){
+ let h='<div class="chips"><button class="chip'+(leagueFilter==='all'?' on':'')+'" data-action="league-filter" data-id="all">Все лиги</button>';
+ DATA.leagues.forEach(l=>{h+='<button class="chip'+(leagueFilter===l.id?' on':'')+'" style="--c:'+esc(l.color)+'" data-action="league-filter" data-id="'+esc(l.id)+'">'+esc(l.short||l.name)+'</button>'});
+ h+='</div><div class="toolrow"><input id="psearch" class="search" placeholder="Поиск игрока или клуба" autocomplete="off" value="'+esc(query)+'"><div class="sorts">';
+ SORTS.forEach(([k,n])=>{h+='<button class="chip'+(sortKey===k?' on':'')+'" data-action="sort" data-key="'+k+'">'+n+'</button>'});
+ h+='</div></div><div id="plistwrap"></div>';
+ if(IS_ADMIN)h+='<button class="btn add" data-action="add-player">＋ Добавить игрока</button>';
+ $('#v-players').innerHTML=h;
+ renderPlayerList();
+}
+function podiumCard(p,place){
+ const medal=['🥇','🥈','🥉'][place-1];
+ return '<button class="pod p'+place+'" data-action="player" data-id="'+esc(p.id)+'"><span class="medal">'+medal+'</span>'+
+  '<span class="av" style="--c:'+esc(lcol(p.leagueId))+'">'+esc(initials(p.name))+'</span>'+
+  '<b>'+esc(p.name)+'</b><small>'+esc(p.club||'—')+'</small>'+
+  '<span class="rate">'+p.rating+'</span><small class="lbl">рейтинг</small></button>';
+}
+function playerRow(p,idx){
+ const wr=p.games?Math.round(100*p.wins/p.games):0;
+ return '<button class="prow" data-action="player" data-id="'+esc(p.id)+'">'+
+  '<span class="rank'+(idx<3?' r'+(idx+1):'')+'">'+(idx+1)+'</span>'+
+  '<span class="av" style="--c:'+esc(lcol(p.leagueId))+'">'+esc(initials(p.name))+'</span>'+
+  '<span class="pinfo"><b>'+esc(p.name)+'</b><small>'+esc(p.club||'без клуба')+' · '+esc(p.pos)+' · '+esc(lshort(p.leagueId))+'</small>'+
+  '<small class="st">Игры '+p.games+' · Победы '+p.wins+(p.games?' ('+wr+'%)':'')+' · Голы '+p.goals+' · Ассисты '+p.assists+'</small></span>'+
+  '<span class="pts"><b>'+p.rating+'</b><small>очки</small></span></button>';
+}
+function renderPlayerList(){
+ const wrap=$('#plistwrap');if(!wrap)return;
+ const list=visiblePlayers();
+ if(!list.length){
+  wrap.innerHTML='<div class="empty">'+(DATA.players.length?'Ничего не найдено. Попробуй другой запрос или лигу.':'Игроков пока нет.<br>Администратор добавит их через панель ⚙ — или попроси об этом в чате JustBall.')+'</div>';
+  return;
+ }
+ const top3=list.length>=3&&!query.trim();
+ let h='';
+ if(top3){h+='<div class="podium">'+podiumCard(list[1],2)+podiumCard(list[0],1)+podiumCard(list[2],3)+'</div>'}
+ const rest=top3?list.slice(3):list;
+ if(rest.length){h+='<div class="plist">'+rest.map((p,i)=>playerRow(p,top3?i+3:i)).join('')+'</div>'}
+ wrap.innerHTML=h;
+}
+function renderLeagues(){
+ let h='';
+ DATA.leagues.forEach(l=>{
+  const ps=DATA.players.filter(p=>p.leagueId===l.id).sort((a,b)=>b.rating-a.rating);
+  const top=ps[0];
+  h+='<article class="lcard" style="--c:'+esc(l.color)+'">'+
+   '<div class="lhead"><span class="lsh">'+esc(l.short||l.name.slice(0,2))+'</span><div><h3>'+esc(l.name)+'</h3>'+
+   '<div class="lb">'+(l.official?'<span class="off">✦ Официальная</span>':'')+'<span>'+plural(ps.length,'игрок','игрока','игроков')+'</span></div></div></div>'+
+   (l.desc?'<p>'+esc(l.desc)+'</p>':'')+
+   (top?'<button class="ltop" data-action="player" data-id="'+esc(top.id)+'">👑 Лидер лиги: <b>'+esc(top.name)+'</b> · '+top.rating+' очков</button>':'<div class="lempty">Игроков в лиге пока нет</div>')+
+   '<div class="lbtns"><button class="btn" data-action="view-league" data-id="'+esc(l.id)+'">Топ игроков лиги</button>'+
+   (IS_ADMIN?'<button class="btn ghost" data-action="edit-league" data-id="'+esc(l.id)+'">✏️ Изменить</button><button class="btn danger" data-action="del-league" data-id="'+esc(l.id)+'">🗑</button>':'')+
+   '</div></article>';
+ });
+ if(IS_ADMIN)h+='<button class="btn add" data-action="add-league">＋ Добавить лигу</button>';
+ if(!DATA.leagues.length)h+='<div class="empty">Лиг пока нет.</div>';
+ $('#v-leagues').innerHTML=h;
+}
+function renderNews(){
+ const list=DATA.news.slice().sort((a,b)=>(b.pinned-a.pinned)||String(b.date).localeCompare(String(a.date)));
+ let h='';
+ if(!list.length)h+='<div class="empty">Новостей пока нет. Администратор добавит их через панель ⚙.</div>';
+ list.forEach(n=>{
+  const open=expanded.has(n.id),long=(n.text||'').length>260;
+  const txt=open||!long?n.text:(n.text.slice(0,260)+'…');
+  h+='<article class="ncard'+(n.pinned?' pin':'')+'">'+
+   '<div class="ntop"><span class="ntag t-'+TAGS.indexOf(n.tag)+'">'+esc(n.tag)+'</span>'+(n.pinned?'<span class="pinb">📌 Закреплено</span>':'')+'<time>'+esc(fmtDate(n.date))+'</time></div>'+
+   '<h3>'+esc(n.title)+'</h3><div class="ntext">'+esc(txt).replace(/\n/g,'<br>')+'</div>'+
+   (long?'<button class="lnk" data-action="toggle-news" data-id="'+esc(n.id)+'">'+(open?'Свернуть':'Читать полностью')+'</button>':'')+
+   (IS_ADMIN?'<div class="lbtns" style="margin-top:8px"><button class="btn ghost" data-action="edit-news" data-id="'+esc(n.id)+'">✏️ Редактировать</button><button class="btn danger" data-action="del-news" data-id="'+esc(n.id)+'">🗑 Удалить</button></div>':'')+
+   '</article>';
+ });
+ if(IS_ADMIN)h+='<button class="btn add" data-action="add-news">＋ Добавить новость</button>';
+ $('#v-news').innerHTML=h;
+}
+
+/* ---------- модалки ---------- */
+const modal=$('#modal'),mbox=$('#mbox');
+function openModal(html){mbox.innerHTML=html;modal.hidden=false;document.body.classList.add('modal-open')}
+function closeModal(){modal.hidden=true;mbox.innerHTML='';document.body.classList.remove('modal-open')}
+modal.addEventListener('click',e=>{if(e.target===modal)closeModal()});
+
+function openProfile(id){
+ const p=DATA.players.find(x=>x.id===id);if(!p)return;
+ const l=lg(p.leagueId),wr=p.games?Math.round(100*p.wins/p.games):0;
+ const list=DATA.players.filter(x=>x.leagueId===p.leagueId).sort((a,b)=>b.rating-a.rating);
+ const place=list.findIndex(x=>x.id===p.id)+1;
+ openModal('<div class="prof">'+
+  '<span class="av" style="--c:'+esc(l.color)+'">'+esc(initials(p.name))+'</span>'+
+  '<h2>'+esc(p.name)+'</h2>'+
+  '<div class="sub">'+esc(p.club||'без клуба')+' · '+esc(p.pos)+'</div>'+
+  '<span class="league" style="--c:'+esc(l.color)+'">'+esc(l.official?'✦ ':'')+esc(l.name)+'</span>'+
+  '<div class="bigrate">'+p.rating+'<small>рейтинг</small></div>'+
+  (place?'<div class="sub">#'+place+' в лиге</div>':'')+
+  '<div class="pstats"><div><b>'+p.games+'</b><small>Игры</small></div><div><b>'+p.wins+'</b><small>Победы</small></div><div><b>'+wr+'%</b><small>Побед</small></div>'+
+  '<div><b>'+p.goals+'</b><small>Голы</small></div><div><b>'+p.assists+'</b><small>Ассисты</small></div><div><b>'+(p.goals+p.assists)+'</b><small>Гол+пас</small></div></div>'+
+  '<div class="fbtns" style="width:100%">'+(IS_ADMIN?'<button class="btn ghost" data-action="edit-player" data-id="'+esc(p.id)+'">✏️ Редактировать</button>':'')+'<button class="btn pri" data-action="close-modal">Закрыть</button></div>'+
+  '</div>');
+}
+
+function openLogin(){
+ openModal('<form id="af" class="form"><h2>Вход для админа</h2>'+
+  '<label>PIN-код<input id="a-pin" type="password" inputmode="text" autocomplete="off" placeholder="Введите PIN" required></label>'+
+  '<div class="sub" style="color:var(--mut);font-size:12px;line-height:1.5">Редактировать сайт может только администратор. PIN можно сменить в админ-меню.</div>'+
+  '<div class="fbtns"><button type="button" class="btn ghost" data-action="close-modal">Отмена</button><button type="submit" class="btn pri">Войти</button></div></form>');
+ setTimeout(()=>{const i=$('#a-pin');if(i)i.focus()},120);
+ $('#af').onsubmit=async e=>{
+  e.preventDefault();
+  const pin=$('#a-pin').value;
+  let ok=false;
+  try{const h=await sha256(pin);ok=!!h&&h===DATA.admin.pinHash}catch(x){}
+  if(!ok){toast('Неверный PIN');const i=$('#a-pin');if(i){i.value='';i.focus()}return}
+  IS_ADMIN=true;closeModal();renderAll();toast('Админ-режим включён');
+ };
+}
+function openAdminMenu(){
+ openModal('<div class="form"><h2>Админ-панель</h2>'+
+  '<button type="button" class="btn" data-action="change-pin">🔑 Сменить PIN</button>'+
+  '<button type="button" class="btn" data-action="copy-code">📋 Код для публикации</button>'+
+  '<button type="button" class="btn" data-action="import-json">📥 Импорт JSON</button>'+
+  '<button type="button" class="btn danger" data-action="reset-draft">↩ Сбросить локальные правки</button>'+
+  '<button type="button" class="btn ghost" data-action="logout">Выйти из админ-режима</button>'+
+  '<button type="button" class="btn pri" data-action="close-modal">Закрыть</button></div>');
+}
+function openChangePin(){
+ openModal('<form id="cpf" class="form"><h2>Новый PIN</h2>'+
+  '<label>Новый PIN-код (минимум 4 символа)<input id="cp-pin" required minlength="4" autocomplete="off" placeholder="Новый PIN"></label>'+
+  '<div class="sub" style="color:var(--mut);font-size:12px">Чтобы PIN заработал на всех устройствах, опубликуй изменения (кнопка «Код для публикации»).</div>'+
+  '<div class="fbtns"><button type="button" class="btn ghost" data-action="close-modal">Отмена</button><button type="submit" class="btn pri">Сохранить PIN</button></div></form>');
+ $('#cpf').onsubmit=async e=>{
+  e.preventDefault();
+  const pin=$('#cp-pin').value.trim();if(pin.length<4)return toast('Минимум 4 символа');
+  const h=await sha256(pin);if(!h)return toast('Нет доступа к шифрованию');
+  DATA.admin.pinHash=h;touchUpdated();saveDraft();closeModal();toast('PIN изменён (сохрани в публикацию)');
+ };
+}
+
+/* ---------- формы админа ---------- */
+function leagueOptions(sel){
+ return DATA.leagues.map(l=>'<option value="'+esc(l.id)+'"'+(l.id===sel?' selected':'')+'>'+esc(l.name)+'</option>').join('');
+}
+function openPlayerForm(id){
+ const isNew=!id;
+ const p=isNew?{name:'',club:'',leagueId:(leagueFilter!=='all'?leagueFilter:DATA.leagues[0]?.id||''),pos:'Нападающий',games:0,wins:0,goals:0,assists:0,rating:1000}:DATA.players.find(x=>x.id===id);
+ if(!p)return;
+ openModal('<form id="pf" class="form"><h2>'+(isNew?'Новый игрок':'Редактировать игрока')+'</h2>'+
+  '<label>Имя / ник<input id="f-name" maxlength="40" required value="'+esc(p.name)+'" placeholder="Например, Роналду"></label>'+
+  '<label>Клуб / команда<input id="f-club" maxlength="30" value="'+esc(p.club)+'" placeholder="Например, ТМ"></label>'+
+  '<label>Лига<select id="f-league">'+leagueOptions(p.leagueId)+'</select></label>'+
+  '<label>Позиция<select id="f-pos">'+POS.map(x=>'<option'+(x===p.pos?' selected':'')+'>'+x+'</option>').join('')+'</select></label>'+
+  '<div class="g2"><label>Игры<input id="f-games" type="number" min="0" inputmode="numeric" value="'+p.games+'"></label>'+
+  '<label>Победы<input id="f-wins" type="number" min="0" inputmode="numeric" value="'+p.wins+'"></label></div>'+
+  '<div class="g2"><label>Голы<input id="f-goals" type="number" min="0" inputmode="numeric" value="'+p.goals+'"></label>'+
+  '<label>Ассисты<input id="f-assists" type="number" min="0" inputmode="numeric" value="'+p.assists+'"></label></div>'+
+  '<label>Рейтинг (очки)<input id="f-rating" type="number" min="0" inputmode="numeric" value="'+p.rating+'"></label>'+
+  '<div class="fbtns"><button type="button" class="btn ghost" data-action="close-modal">Отмена</button>'+
+  (isNew?'':'<button type="button" class="btn danger" data-action="del-player" data-id="'+esc(p.id)+'">Удалить</button>')+
+  '<button type="submit" class="btn pri">Сохранить</button></div></form>');
+ $('#pf').onsubmit=e=>{
+  e.preventDefault();
+  const name=$('#f-name').value.trim();if(!name)return toast('Введите имя игрока');
+  const games=toN($('#f-games').value);let wins=toN($('#f-wins').value);if(games>0)wins=Math.min(wins,games);
+  const data={name,club:$('#f-club').value.trim(),leagueId:$('#f-league').value,pos:$('#f-pos').value,games,wins,goals:toN($('#f-goals').value),assists:toN($('#f-assists').value),rating:toN($('#f-rating').value)};
+  if(isNew)DATA.players.push(Object.assign({id:genId('p')},data));
+  else{const i=DATA.players.findIndex(x=>x.id===id);if(i<0)return;Object.assign(DATA.players[i],data)}
+  touchUpdated();saveDraft();closeModal();toast(isNew?'Игрок добавлен':'Игрок сохранён');
+ };
+}
+function openLeagueForm(id){
+ const isNew=!id;
+ const l=isNew?{name:'',short:'',desc:'',color:PALETTE[0],official:false}:DATA.leagues.find(x=>x.id===id);
+ if(!l)return;
+ const pal=PALETTE.map(c=>'<button type="button" data-action="pick-color" data-color="'+c+'" class="'+(c.toLowerCase()===String(l.color).toLowerCase()?'on':'')+'" style="--c:'+c+'" aria-label="Цвет"></button>').join('');
+ openModal('<form id="lf" class="form"><h2>'+(isNew?'Новая лига':'Редактировать лигу')+'</h2>'+
+  '<label>Название<input id="l-name" maxlength="60" required value="'+esc(l.name)+'" placeholder="Например, Официальная лига ТМ"></label>'+
+  '<div class="g2"><label>Короткое имя (2–4 симв)<input id="l-short" maxlength="4" value="'+esc(l.short)+'" placeholder="ТМ"></label>'+
+  '<label>Цвет<input id="l-color" type="color" value="'+esc(/^#[0-9a-fA-F]{6}$/.test(l.color)?l.color:'#ffd23f')+'" style="padding:3px;height:44px"></label></div>'+
+  '<div class="pal">'+pal+'</div>'+
+  '<label>Описание<textarea id="l-desc" maxlength="400" placeholder="О лиге">'+esc(l.desc)+'</textarea></label>'+
+  '<label class="chk"><input id="l-off" type="checkbox"'+(l.official?' checked':'')+'> Официальная лига</label>'+
+  '<div class="fbtns"><button type="button" class="btn ghost" data-action="close-modal">Отмена</button>'+
+  (isNew?'':'<button type="button" class="btn danger" data-action="del-league" data-id="'+esc(l.id)+'">Удалить</button>')+
+  '<button type="submit" class="btn pri">Сохранить</button></div></form>');
+ $('#lf').onsubmit=e=>{
+  e.preventDefault();
+  const name=$('#l-name').value.trim();if(!name)return toast('Введите название лиги');
+  const data={name,short:($('#l-short').value.trim()||name.slice(0,2)).slice(0,4),desc:$('#l-desc').value.trim(),color:$('#l-color').value,official:$('#l-off').checked};
+  if(isNew)DATA.leagues.push(Object.assign({id:genId('l')},data));
+  else{const i=DATA.leagues.findIndex(x=>x.id===id);if(i<0)return;Object.assign(DATA.leagues[i],data)}
+  touchUpdated();saveDraft();closeModal();toast(isNew?'Лига добавлена':'Лига сохранена');
+ };
+}
+function openNewsForm(id){
+ const isNew=!id;
+ const n=isNew?{title:'',tag:'Новости',date:new Date().toISOString().slice(0,10),pinned:false,text:''}:DATA.news.find(x=>x.id===id);
+ if(!n)return;
+ openModal('<form id="nf" class="form"><h2>'+(isNew?'Новая новость':'Редактировать новость')+'</h2>'+
+  '<label>Заголовок<input id="n-title" maxlength="120" required value="'+esc(n.title)+'" placeholder="Заголовок новости"></label>'+
+  '<div class="g2"><label>Раздел<select id="n-tag">'+TAGS.map(x=>'<option'+(x===n.tag?' selected':'')+'>'+x+'</option>').join('')+'</select></label>'+
+  '<label>Дата<input id="n-date" type="date" value="'+esc(n.date)+'"></label></div>'+
+  '<label>Текст<textarea id="n-text" maxlength="5000" required placeholder="Текст новости">'+esc(n.text)+'</textarea></label>'+
+  '<label class="chk"><input id="n-pin" type="checkbox"'+(n.pinned?' checked':'')+'> Закрепить наверху</label>'+
+  '<div class="fbtns"><button type="button" class="btn ghost" data-action="close-modal">Отмена</button>'+
+  (isNew?'':'<button type="button" class="btn danger" data-action="del-news" data-id="'+esc(n.id)+'">Удалить</button>')+
+  '<button type="submit" class="btn pri">Опубликовать</button></div></form>');
+ $('#nf').onsubmit=e=>{
+  e.preventDefault();
+  const title=$('#n-title').value.trim(),text=$('#n-text').value.trim();
+  if(!title)return toast('Введите заголовок');if(!text)return toast('Введите текст');
+  const data={title,tag:$('#n-tag').value,date:/^\d{4}-\d{2}-\d{2}$/.test($('#n-date').value)?$('#n-date').value:new Date().toISOString().slice(0,10),pinned:$('#n-pin').checked,text};
+  if(isNew)DATA.news.unshift(Object.assign({id:genId('n')},data));
+  else{const i=DATA.news.findIndex(x=>x.id===id);if(i<0)return;Object.assign(DATA.news[i],data)}
+  touchUpdated();saveDraft();closeModal();toast(isNew?'Новость добавлена':'Новость сохранена');
+ };
+}
+function openImport(){
+ openModal('<div class="form"><h2>Импорт JSON</h2>'+
+  '<div style="color:var(--mut);font-size:12.5px;line-height:1.5">Вставь код, который раньше скопировал кнопкой «Код для публикации».</div>'+
+  '<textarea id="imp" placeholder="{\&quot;version\&quot;:1,...}"></textarea>'+
+  '<div class="fbtns"><button type="button" class="btn ghost" data-action="close-modal">Отмена</button><button type="button" class="btn pri" data-action="do-import">Загрузить</button></div></div>');
+}
+function openPublish(code,copied){
+ const dl='data:application/json;charset=utf-8,'+encodeURIComponent(code);
+ openModal('<div class="form"><h2>Код для публикации</h2>'+
+  '<div style="color:var(--mut);font-size:12.5px;line-height:1.5">'+(copied?'✅ Код скопирован в буфер. ':'')+'Отправь его в чат JustBall (или скажи, что поменять) — и сайт обновится для всех. Пока правки видны только на этом устройстве.</div>'+
+  '<textarea id="pcode" readonly>'+esc(code)+'</textarea>'+
+  '<div class="fbtns"><button type="button" class="btn" data-action="copy-pcode">📋 Скопировать ещё раз</button><a class="btn ghost" style="flex:1;text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center" href="'+dl+'" download="data.json">💾 Скачать data.json</a></div>'+
+  '<button type="button" class="btn pri" data-action="close-modal">Готово</button></div>');
+ const p=$('#pcode');if(p)p.scrollTop=0;
+}
+
+/* ---------- действия ---------- */
+async function doCopyCode(){
+ const code=JSON.stringify(DATA,null,2);
+ const ok=await copyText(code);
+ openPublish(code,ok);
+ if(ok)toast('Код скопирован');
+}
+function doImport(){
+ const v=$('#imp').value.trim();if(!v)return toast('Вставь код');
+ try{const obj=JSON.parse(v);DATA=normalize(obj);touchUpdated();saveDraft();closeModal();toast('Данные загружены')}
+ catch(e){toast('Не получилось: это не JSON-код')}
+}
+function doResetDraft(){
+ if(!draft){toast('Локальных правок нет');return}
+ if(!confirm('Сбросить локальные правки и вернуть опубликованные данные?'))return;
+ try{localStorage.removeItem(DRAFT_KEY)}catch(e){}
+ draft=null;DATA=normalize(JSON.parse(JSON.stringify(PUBLISHED)));$('#draftbar').hidden=true;renderAll();closeModal();toast('Локальные правки сброшены');
+}
+
+document.addEventListener('click',async e=>{
+ const el=e.target.closest('[data-action]');if(!el)return;
+ const a=el.dataset.action,id=el.dataset.id;
+ if(a==='tab'){view=el.dataset.tab;renderAll();window.scrollTo({top:0,behavior:'smooth'});return}
+ if(a==='league-filter'){leagueFilter=id||'all';query='';renderPlayers();return}
+ if(a==='sort'){sortKey=el.dataset.key||'rating';renderPlayers();return}
+ if(a==='player'){openProfile(id);return}
+ if(a==='close-modal'){closeModal();return}
+ if(a==='toggle-news'){if(expanded.has(id))expanded.delete(id);else expanded.add(id);renderNews();return}
+ if(a==='admin'){if(IS_ADMIN)openAdminMenu();else openLogin();return}
+ if(a==='logout'){IS_ADMIN=false;closeModal();renderAll();toast('Выйти из админ-режима');return}
+ if(a==='copy-code'){doCopyCode();return}
+ if(a==='import-json'){openImport();return}
+ if(a==='do-import'){doImport();return}
+ if(a==='reset-draft'){doResetDraft();return}
+ if(a==='change-pin'){openChangePin();return}
+ if(a==='copy-pcode'){const t=$('#pcode');if(t&&await copyText(t.value))toast('Код скопирован');return}
+ if(a==='pick-color'){const c=el.dataset.color;const inp=$('#l-color');if(inp)inp.value=c;document.querySelectorAll('.pal button').forEach(b=>b.classList.toggle('on',b===el));return}
+ if(a==='view-league'){leagueFilter=id;query='';view='players';sortKey='rating';renderAll();window.scrollTo({top:0,behavior:'smooth'});return}
+ if(!IS_ADMIN)return;
+ if(a==='add-player'){openPlayerForm();return}
+ if(a==='edit-player'){openPlayerForm(id);return}
+ if(a==='del-player'){
+  const p=DATA.players.find(x=>x.id===id);if(!p)return;
+  if(!confirm('Удалить игрока «'+p.name+'»?'))return;
+  DATA.players=DATA.players.filter(x=>x.id!==id);touchUpdated();saveDraft();closeModal();toast('Игрок удалён');return;
+ }
+ if(a==='add-league'){openLeagueForm();return}
+ if(a==='edit-league'){openLeagueForm(id);return}
+ if(a==='del-league'){
+  const l=DATA.leagues.find(x=>x.id===id);if(!l)return;
+  if(!confirm('Удалить лигу «'+l.name+'»? Игроки этой лиги перейдут в первую оставшуюся.'))return;
+  DATA.leagues=DATA.leagues.filter(x=>x.id!==id);
+  if(!DATA.leagues.length)DATA.leagues.push(Object.assign({id:genId('l')},DEFAULT.leagues[0]));
+  const first=DATA.leagues[0].id;
+  DATA.players.forEach(p=>{if(p.leagueId===id)p.leagueId=first});
+  if(leagueFilter===id)leagueFilter='all';
+  touchUpdated();saveDraft();closeModal();toast('Лига удалена');return;
+ }
+ if(a==='add-news'){openNewsForm();return}
+ if(a==='edit-news'){openNewsForm(id);return}
+ if(a==='del-news'){
+  const n=DATA.news.find(x=>x.id===id);if(!n)return;
+  if(!confirm('Удалить новость «'+n.title+'»?'))return;
+  DATA.news=DATA.news.filter(x=>x.id!==id);touchUpdated();saveDraft();closeModal();toast('Новость удалена');return;
+ }
+});
+document.addEventListener('input',e=>{
+ if(e.target&&e.target.id==='psearch'){
+  query=e.target.value;renderPlayerList();
+ }
+});
+boot();
+})();
+</script>
+</body>
+</html>

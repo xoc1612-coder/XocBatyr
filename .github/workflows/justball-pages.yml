@@ -34,6 +34,11 @@ jobs:
           done
           cp _site/icon-180.png _site/apple-touch-icon.png
 
+          # JustBall Top — отдельный сайт (топ игроков, лиги, новости) по адресу /top/
+          mkdir -p _site/top
+          cp justball/site/index.html justball/site/data.json _site/top/
+          cp _site/icon-192.png _site/top/icon.png
+
           cat > _site/manifest.webmanifest <<'JSON'
           {
             "name": "JustBall",
@@ -55,7 +60,7 @@ jobs:
           JSON
 
           cat > _site/sw.js <<'JS'
-          const CACHE = 'justball-v2';
+          const CACHE = 'justball-v3';
           const ASSETS = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
           self.addEventListener('install', e => {
             e.waitUntil(
@@ -75,6 +80,8 @@ jobs:
             const req = e.request;
             if (req.method !== 'GET') return;
             const url = new URL(req.url);
+            // сайт JustBall Top (/top/) работает отдельно и не кешируется игровым service worker
+            if (url.pathname.includes('/top/')) return;
             if (req.mode === 'navigate') {
               e.respondWith(
                 fetch(req).then(res => {
