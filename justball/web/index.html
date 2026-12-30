@@ -4957,6 +4957,261 @@ setInterval(()=>{
 const S12=setup;setup=()=>{S12();hide()};
 })();
 </script>
+<style id="jb-ac-style">
+#jbacChip{position:relative;display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;padding:0!important;min-width:0!important;border-radius:50%!important;font-size:18px!important;background:#0e5c3a!important;border:2px solid #35e0a0!important;color:#fff!important;box-shadow:0 3px 10px #0007!important;flex:none}
+#jbacChip i{position:absolute;right:-2px;bottom:-2px;width:12px;height:12px;border-radius:50%;background:#35e0a0;border:2px solid #07140f}
+#jbacChip.bad{background:#6b1520!important;border-color:#ff5a5a!important;animation:acp .8s ease-in-out infinite alternate}
+#jbacChip.bad i{background:#ff3b3b}
+#jbacBand{position:fixed;right:6px;top:calc(46px + env(safe-area-inset-top,0px));z-index:8;width:34px;height:34px;border-radius:50%;border:2px solid #35e0a0!important;background:#07140fd9!important;color:#fff!important;font-size:16px!important;padding:0!important;min-width:0!important;display:none;align-items:center;justify-content:center;box-shadow:0 3px 10px #0008!important;text-shadow:none!important}
+#jbacBand.on{display:flex}
+#jbacBand.bad{border-color:#ff5a5a!important;background:#3a0b12e6!important;animation:acp .7s infinite alternate}
+#jbacBan{position:fixed;left:50%;top:calc(44% + env(safe-area-inset-top,0px));transform:translate(-50%,-50%);z-index:9999;padding:12px 22px;border-radius:16px;background:linear-gradient(120deg,#7f1d1d,#111827);border:2px solid #ff5a5a;color:#fff;font:800 17px/1.35 system-ui;text-align:center;box-shadow:0 12px 40px #000c,0 0 26px #ff2d2d66;max-width:92vw;white-space:pre-line;animation:acban .35s cubic-bezier(.3,1.6,.5,1);pointer-events:none}
+#jbacBan[hidden]{display:none}
+#jbacBan b{display:block;font:800 21px 'Russo One',system-ui;color:#ffd23f;letter-spacing:.5px;margin-bottom:2px}
+#jbacPanel{position:fixed;inset:0;z-index:10001;background:#07140ffa;color:#fff;overflow:auto;padding:calc(14px + env(safe-area-inset-top,0px)) 14px calc(24px + env(safe-area-inset-bottom,0px));font:14px/1.45 system-ui;text-align:left}
+#jbacPanel[hidden]{display:none}
+#jbacPanel h2{font:400 21px 'Russo One',system-ui;margin:4px 0 8px}
+#jbacPanel .acst{padding:10px 12px;border-radius:12px;margin:8px 0;font-weight:700}
+#jbacPanel .ok{background:#0f3d2b;border:1px solid #35e0a0}
+#jbacPanel .bad{background:#3f1218;border:1px solid #ff5a5a;color:#ffe4e6}
+#jbacPanel .aclist{display:flex;flex-direction:column;gap:6px;margin:6px 0 4px}
+#jbacPanel .acrow{background:#ffffff10;border-left:4px solid #ff5a5a;border-radius:10px;padding:8px 10px}
+#jbacPanel .acrow b{display:block;color:#ffd23f;font-size:15px}
+#jbacPanel .acrow small{opacity:.8;font-size:12px}
+#jbacPanel .achist{font:12px/1.5 ui-monospace,monospace;background:#0006;border-radius:10px;padding:8px 10px;max-height:32vh;overflow:auto;white-space:pre-wrap;color:#cfe8d8}
+#jbacPanel .acbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#jbacPanel .acbtns button{flex:1;min-width:110px;padding:12px;border-radius:12px;border:0;background:#24483a!important;color:#fff!important;font:700 14px system-ui!important;box-shadow:none!important}
+#jbacPanel .acbtns button.pri{background:#ffd23f!important;color:#10241c!important}
+@keyframes acp{to{box-shadow:0 0 16px #ff3b3bcc}}
+@keyframes acban{from{opacity:0;transform:translate(-50%,-50%) scale(.82)}}
+</style>
+<script id="jb-anticheat">
+(()=>{
+'use strict';
+// ===== АНТИЧИТ JUSTBALL: ловит читы (включая мод JustBall Fly) и в офлайне, и в сети =====
+const ACVER='1.0';
+const NAMES={mod:'Мод читов JustBall Fly',dom:'Окно читов',hooks:'Подмена кода игры',tele:'Телепорт мяча',edge:'Мяч сквозь край поля',ghost:'Проход мяча сквозь игрока',keep:'Автопозиция вратаря',speed:'Ускорение игры',score:'Подмена счёта',inp:'Аномальный ввод'};
+let flags=new Set(),sus=0,remote={},log=[],banT=0,keepT=0,acG=0,acR=0,acT=0;
+try{log=JSON.parse(localStorage.jbac||'[]')||[]}catch(e){log=[]}
+const mk=(t,id,cls)=>{const e=document.createElement(t);if(id)e.id=id;if(cls)e.className=cls;return e};
+const stamp=()=>new Date().toLocaleTimeString('ru');
+const slotName=id=>id==='h'?(Object.values(slots).find(s=>s.id==='h')?.name||myName||'Хозяин'):(Object.values(slots).find(s=>s.id===id)?.name||'Игрок');
+const roleNow=()=>{try{return role}catch(e){return ''}};
+const isOnline=()=>!!roleNow()||!!lobby;
+
+// --- интерфейс ---
+const st=mk('style');document.head.append(st);
+const chip=mk('button','jbacChip');chip.type='button';chip.title='Античит';chip.textContent='🛡';
+const top=document.querySelector('#box .top .right');(top||$('box')).append(chip);
+const badge=mk('button','jbacBand');badge.type='button';badge.title='Античит';badge.textContent='🛡';document.body.append(badge);
+const ban=mk('div','jbacBan');ban.hidden=true;document.body.append(ban);
+const panel=mk('div','jbacPanel');panel.hidden=true;document.body.append(panel);
+
+function showBan(id,detail,who,remoteMode){
+ ban.replaceChildren();
+ const b=mk('b');b.textContent=remoteMode?('⚠ ЧИТ У '+(who||'ИГРОКА')).toUpperCase():'⚠ ЧИТ ОБНАРУЖЕН';
+ ban.append(b,document.createTextNode((NAMES[id]||id||'')+(detail?'\n'+detail:'')));
+ ban.hidden=false;clearTimeout(banT);banT=setTimeout(()=>ban.hidden=true,3600);
+}
+function addLog(id,detail){
+ const e={t:stamp(),id,label:NAMES[id]||id,detail:detail||'',where:roleNow()?'онлайн':(lobby?'лобби':'офлайн против ботов')};
+ log.unshift(e);log=log.slice(0,80);try{localStorage.jbac=JSON.stringify(log)}catch(e){}
+}
+function publish(){
+ if(!roleNow())return;
+ const f=[...flags];
+ try{if(roleNow()==='guest')tx({ac:{f,s:sus}});else tx({acb:{id:'h',f,s:sus}})}catch(e){}
+}
+function flag(id,detail,w){
+ detail=detail||'';
+ if(flags.has(id)){ // уточняем детали, если появились новые
+  if(detail){const e=log.find(x=>x.id===id);if(e&&e.detail!==detail){e.detail=detail;if(!panel.hidden)render()}}
+  return false;
+ }
+ flags.add(id);sus+=(w||30);
+ addLog(id,detail);paint();showBan(id,detail);publish();
+ return true;
+}
+function allFlags(){const f=new Set(flags);for(const k in remote)for(const x of (remote[k].f||[]))f.add(x);return f}
+function paint(){
+ const bad=flags.size>0||Object.values(remote).some(r=>(r.f||[]).length);
+ chip.classList.toggle('bad',bad);badge.classList.toggle('bad',bad);
+ chip.title='Античит: '+(bad?allFlags().size+' наруш.':'чисто');
+ badge.title=chip.title;
+ if(!panel.hidden)render();
+}
+function render(){
+ panel.replaceChildren();
+ const h=mk('h2');h.textContent='🛡 Античит JustBall · v'+ACVER;panel.append(h);
+ const bad=flags.size>0;
+ const s1=mk('div',undefined,bad?'acst bad':'acst ok');
+ s1.textContent=bad?'⚠ Читы обнаружены в этом матче ('+(roleNow()?'онлайн':'офлайн против ботов')+')':'✔ Чисто — читы не обнаружены';
+ panel.append(s1);
+ const note=mk('p');note.style.cssText='opacity:.78;font-size:12.5px;margin:6px 0 2px';
+ note.textContent=bad&&!isOnline()
+  ?'Офлайн-матч, а читы включены — человек обыгрывает ботов софтом. Теперь это видят все 😄'
+  :'Проверка каждый кадр: скачки и телепорты мяча, проход сквозь игроков, авто-вратарь, ускорение времени, подмена функций, чит-меню и аномальный ввод.';
+ panel.append(note);
+ if(flags.size){
+  const t=mk('div');t.style.cssText='font-weight:700;margin:10px 0 2px';t.textContent='Нарушения в этом матче';panel.append(t);
+  const list=mk('div',undefined,'aclist');
+  flags.forEach(id=>{const e=log.find(x=>x.id===id)||{detail:'',t:'',where:''};
+   const r=mk('div',undefined,'acrow'),b=mk('b'),sm=mk('small');
+   b.textContent='⛔ '+(NAMES[id]||id);
+   sm.textContent=(e.detail?e.detail+' · ':'')+(e.where||'')+(e.t?' в '+e.t:'');
+   r.append(b,sm);list.append(r)});
+  panel.append(list);
+ }
+ const rl=Object.keys(remote).filter(id=>(remote[id].f||[]).length);
+ if(rl.length){
+  const t=mk('div');t.style.cssText='font-weight:700;margin:10px 0 2px';t.textContent='Нарушения у игроков';panel.append(t);
+  const list=mk('div',undefined,'aclist');
+  rl.forEach(id=>{const r=remote[id],row=mk('div',undefined,'acrow'),b=mk('b'),sm=mk('small');
+   b.textContent='⚠ '+r.name;sm.textContent=(r.f||[]).map(x=>NAMES[x]||x).join(', ');row.append(b,sm);list.append(row)});
+  panel.append(list);
+ }
+ const ht=mk('div');ht.style.cssText='font-weight:700;margin:10px 0 2px';ht.textContent='Журнал';panel.append(ht);
+ const hl=mk('div',undefined,'achist');
+ hl.textContent=log.length?log.slice(0,50).map(e=>e.t+' ['+e.where+'] '+e.label+(e.detail?' — '+e.detail:'')).join('\n'):'Пока пусто — это хороший знак.';
+ panel.append(hl);
+ const btns=mk('div',undefined,'acbtns');
+ const b1=mk('button');b1.textContent='Сбросить матч';b1.onclick=()=>{flags=new Set();sus=0;remote={};keepT=0;paint()};
+ const b2=mk('button');b2.textContent='Очистить журнал';b2.onclick=()=>{log=[];try{localStorage.jbac='[]'}catch(e){}render()};
+ const b3=mk('button',undefined,'pri');b3.textContent='Закрыть';b3.onclick=()=>{panel.hidden=true};
+ btns.append(b1,b2,b3);panel.append(btns);
+}
+const openPanel=()=>{panel.hidden=false;render()};
+chip.onclick=()=>{chip.blur();openPanel()};
+badge.onclick=()=>{badge.blur();openPanel()};
+
+// --- обнаружение мода JustBall Fly (флаги и окно «Читы») ---
+function flyProbe(){
+ try{
+  const present=[],on=[];
+  try{if(typeof jbAssist!=='undefined')present.push('jbAssist')}catch(e){}
+  for(const id of['flyShade','flyOpen','flyGrid','flyInGame'])if(document.getElementById(id))present.push('#'+id);
+  for(const[k,n]of[['flyKeep','автопозиция вратаря'],['flyAim','прогноз удара'],['flyEdge','проход сквозь край'],['flyGhost','проход сквозь игроков']]){
+   try{if(typeof cfg[k]!=='undefined'){present.push('cfg.'+k);if(cfg[k])on.push(n)}}catch(e){}
+  }
+  if(present.length){
+   flag('mod',on.length?('включено: '+on.join(', ')):('найдены следы: '+present.slice(0,3).join(', ')),on.length?70:45);
+   if(isOnline()&&on.length){ // в онлайне глушим читы
+    try{for(const k of['flyKeep','flyAim','flyEdge','flyGhost'])cfg[k]=0}catch(e){}
+    try{typeof jbAssist!=='undefined'&&jbAssist.reset&&jbAssist.reset()}catch(e){}
+    try{const sh=document.getElementById('flyShade');if(sh)sh.hidden=true;const o=document.getElementById('flyOpen');if(o)o.hidden=true}catch(e){}
+   }
+  }
+ }catch(e){}
+}
+try{new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes){
+ if(n.nodeType!==1)continue;
+ if((n.id&&/^fly(Shade|Open|Grid|InGame)$/.test(n.id))||(n.querySelector&&n.querySelector('#flyShade,#flyOpen,#flyGrid')))flag('dom','в игру вставлено чит-меню «Читы»',55);
+}}).observe(document.body,{childList:true,subtree:true})}catch(e){}
+
+// --- проверка физики в каждом обновлении игры ---
+const U0=update;
+update=dt=>{
+ const live=state==='play'&&!pause&&wait<=0&&!window.jbHalfLock&&!mini&&!msg&&isFinite(ball.x)&&isFinite(ball.y);
+ const snap=live?{x:ball.x,y:ball.y,z:ball.z,vx:ball.vx,vy:ball.vy,sc:score[0]+score[1],pp:P.map(p=>({x:p.x,y:p.y}))}:null;
+ U0(dt);
+ if(!live||!snap)return;
+ try{
+  // ускорение игрового времени (speedhack)
+  const nw=performance.now();
+  if(acT){const r=nw-acT;if(r>0&&r<220){acR+=r;acG+=dt;if(acR>2600){const k=acG/(acR/1000);if(k>1.22&&state==='play')flag('speed','время идёт ×'+k.toFixed(2)+' от реального',45);acR=acG=0}}else{acR=acG=0}}
+  acT=nw;
+  if(msg)return;
+  if(!isFinite(ball.x+ball.y))return;
+  const dx=ball.x-snap.x,dy=ball.y-snap.y,dist=Math.hypot(dx,dy);
+  // телепорт мяча
+  if(dist>Math.max(46,1700*dt+16))flag('tele','скачок мяча на '+Math.round(dist)+' px за кадр',45);
+  // перенос мяча через край поля (flyEdge)
+  if(Math.abs(dy)<80&&Math.abs(dx)>W*.45)flag('edge','мяч мгновенно перенесён через поле',60);
+  // проход мяча сквозь игрока без отскока (flyGhost / отключённые столкновения)
+  if(snap.z<30&&ball.z<30&&!held&&!piece&&last_t>=0){
+   const sp=Math.hypot(ball.vx,ball.vy),sp0=Math.hypot(snap.vx,snap.vy),dv=Math.hypot(ball.vx-snap.vx,ball.vy-snap.vy);
+   if(sp>150&&sp0>140&&dv<sp0*.33&&dist>5){
+    for(let i=0;i<P.length&&i<snap.pp.length;i++){
+     const p=P[i];if(p.off||p.gk||p.t===last_t)continue;
+     const q=snap.pp[i],mx=(q.x+p.x)/2,my=(q.y+p.y)/2,rad=R+BR-5;
+     const d0=Math.hypot(snap.x-mx,snap.y-my),d1=Math.hypot(ball.x-mx,ball.y-my);
+     if(d0>=rad-2&&d1<rad){flag('ghost','мяч прошёл сквозь №'+p.n+' без отскока',55);break}
+    }
+   }
+  }
+  // автопозиция вратаря (flyKeep): вратарь едет сам при отпущенных кнопках
+  if(!roleNow()){
+   const p=ctl[0];
+   if(p&&(p.gk||p.wasGk)&&!p.off){
+    const ix=(keys.KeyD?1:0)-(keys.KeyA?1:0)+(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0)+joy.x;
+    const iy=(keys.KeyS?1:0)-(keys.KeyW?1:0)+(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0)+joy.y;
+    const noIn=Math.abs(ix)<.09&&Math.abs(iy)<.09,v=Math.hypot(p.vx,p.vy);
+    if(noIn&&v>70&&!(p.boost>0)&&!(p.jump>0))keepT+=dt;else keepT=Math.max(0,keepT-dt*2.5);
+    if(keepT>.42){flag('keep','вратарь двигается сам, без нажатий',55);keepT=0}
+   }else keepT=0;
+  }
+  // подмена счёта
+  if(Math.abs(score[0]+score[1]-snap.sc)>1)flag('score','счёт изменился на '+(score[0]+score[1]-snap.sc)+' за один кадр',50);
+ }catch(e){}
+};
+
+// --- целостность кода игры (обёртки/инъекции из консоли и модов) ---
+let refs={},src={};
+function snapCode(){
+ for(const k of['update','draw','kick','kickoff','pass','move','burst','setup','table','hostRecv','guestRecv']){
+  try{refs[k]=window[k];src[k]=window[k].toString()}catch(e){}
+ }
+}
+let lastHook='';
+function codeCheck(){
+ try{
+  const ch=[];
+  for(const k in refs){const f=window[k];if(!f||f!==refs[k]||String(f)!==src[k])ch.push(k)}
+  const s=ch.join(',');
+  if(ch.length&&s!==lastHook){lastHook=s;flag('hooks','изменены функции: '+s,45)}
+  else if(!ch.length)lastHook='';
+ }catch(e){}
+}
+
+// --- сеть: проверка ввода гостей и обмен вердиктами ---
+const H0=hostRecv;
+hostRecv=(o,c)=>{
+ try{
+  if(o.in&&(!isFinite(o.in.x)||!isFinite(o.in.y)||Math.abs(o.in.x)>1.8||Math.abs(o.in.y)>1.8))
+   flag('inp','ввод за пределами нормы: '+Number(o.in.x||0).toFixed(1)+', '+Number(o.in.y||0).toFixed(1),35);
+  if(o.ac&&c){
+   const id=c.id2,name=slotName(id),arr=Array.isArray(o.ac.f)?o.ac.f.filter(x=>NAMES[x]):[];
+   const prev=remote[id]&&remote[id].f?remote[id].f.length:0;
+   remote[id]={name,f:arr};paint();
+   if(arr.length>prev)showBan(arr[0],'— '+name+(arr.length>1?' (+'+(arr.length-1)+')':''),name,true);
+   try{tx({acb:{id,f:arr,s:o.ac.s|0}})}catch(e){}
+  }
+ }catch(e){}
+ H0(o,c);
+};
+const G0=guestRecv;
+guestRecv=o=>{
+ try{
+  if(o.acb&&o.acb.id&&o.acb.id!==me){
+   const id=o.acb.id,name=slotName(id),arr=Array.isArray(o.acb.f)?o.acb.f.filter(x=>NAMES[x]):[];
+   const prev=remote[id]&&remote[id].f?remote[id].f.length:0;
+   remote[id]={name,f:arr};paint();
+   if(arr.length>prev)showBan(arr[0],'— '+name+(arr.length>1?' (+'+(arr.length-1)+')':''),name,true);
+  }
+ }catch(e){}
+ G0(o);
+};
+
+// --- сброс на новый матч ---
+const S0=setup;
+setup=()=>{flags=new Set();sus=0;remote={};keepT=0;acG=acR=0;acT=0;lastHook='';S0();flyProbe();paint()};
+
+snapCode();
+setInterval(()=>{try{badge.classList.toggle('on',state==='play'||state==='net');flyProbe();codeCheck();if(!panel.hidden&&Date.now()%2000<600)render()}catch(e){}},500);
+setTimeout(flyProbe,300);
+try{window.jbAntiCheat={version:ACVER,state:()=>({flags:[...flags],sus,remote,log}),test:(id,d)=>flag(id,d||'проверка')}}catch(e){}
+})();
+</script>
 </body></html>
 
 <style>
